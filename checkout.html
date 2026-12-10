@@ -2382,7 +2382,7 @@ function createCheckoutSocial(item, host) {
   heart.innerHTML = '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" stroke="#c9962e" stroke-width="1.7" fill="none"/></svg><span data-wishlist-count title="Display baseline 521 plus recorded saves">521</span>';
   const wishLabel = document.createElement("span");
   wishLabel.textContent = "Add to Wishlist";
-  heart.insertBefore(wishLabel, heart.querySelector("[data-wishlist-count]"));
+  heart.appendChild(wishLabel);
   const wishStatus = document.createElement("p");
   wishStatus.setAttribute("role","status");
   let wishUser = null, saved = false;

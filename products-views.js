@@ -11,11 +11,11 @@
   }
 
   function setCount(displayId, count) {
-    const text = `👀 ${Number(count).toLocaleString()} views`;
+    const text = `${Number(count).toLocaleString()} views 👀 on this product`;
     document.querySelectorAll(`[data-product-view-count][data-product-id="${CSS.escape(String(displayId))}"]`)
-      .forEach((node) => { node.textContent = text; });
+      .forEach((node) => { if (node.textContent !== text) node.textContent = text; });
     const modal = document.getElementById("modalViews");
-    if (modal && Number(window.imCurrentProductViewId) === Number(displayId)) modal.textContent = text;
+    if (modal && Number(window.imCurrentProductViewId) === Number(displayId)) if (modal.textContent !== text) modal.textContent = text;
   }
 
   function readLocal() {

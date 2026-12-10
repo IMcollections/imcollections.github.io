@@ -855,6 +855,11 @@ font-size: 0 !important;
 .im-state-choice { display:block; width:100%; padding:12px; text-align:left; background:#fff; color:#222; border:0; border-bottom:1px solid #eee; font-size:16px; cursor:pointer; }
 .im-state-choice:hover,.im-state-choice.is-active { background:#f0f0f0; }
 </style>
+<style>
+.checkout-preview-heart > svg { order:0!important; flex-shrink:0; }
+.checkout-preview-heart > [data-wishlist-count] { order:1!important; }
+.checkout-preview-heart > .checkout-wish-label { order:2!important; }
+</style>
 </head>
 
 <body>
@@ -2383,6 +2388,7 @@ function createCheckoutSocial(item, host) {
   const wishLabel = document.createElement("span");
   wishLabel.textContent = "Add to Wishlist";
   heart.appendChild(wishLabel);
+  wishLabel.className = "checkout-wish-label";
   const wishStatus = document.createElement("p");
   wishStatus.setAttribute("role","status");
   let wishUser = null, saved = false;

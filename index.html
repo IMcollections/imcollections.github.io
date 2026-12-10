@@ -3472,10 +3472,7 @@ onclick="filterProducts('Watches')"
 
         <h2 id="modalName"></h2>
 
-        <div
-          class="product-rating"
-          id="modalRating"
-        ></div>
+        
 
         <div id="modalViews" class="product-view-count" aria-live="polite">521 views</div>
 
@@ -3542,7 +3539,7 @@ onclick="filterProducts('Watches')"
         price: 89.99,
         oldPrice: 119.99,
         badge: "Best Seller",
-        rating: "★★★★★",
+        
         art: "art-bag",
         description:
           "A sleek everyday travel bag designed for style, organization and convenience."
@@ -3556,7 +3553,7 @@ onclick="filterProducts('Watches')"
     price: 19.99,
     oldPrice: 29.99,
     badge: "New",
-    rating: "★★★★★",
+    
     art: "art-bag",
     description:
         "A versatile backpack for school, outdoor, and everyday adventures."
@@ -3570,7 +3567,7 @@ onclick="filterProducts('Watches')"
         price: 59.99,
         oldPrice: 109.99,
         badge: "Sale",
-        rating: "★★★★★",
+        
         art: "art-watch",
         description:
           "This impressive Invicta Pro Diver watch features a precise Quartz movement and finished by a strong steel, gold, stainless steel band, and it offers 100 m water resistance."
@@ -3586,7 +3583,7 @@ onclick="filterProducts('Watches')"
         badge: "New",
         size: "9.5M",
         sizes: ["6M", "6.5M", "7M", "7.5M", "8M", "8.5M", "9M", "9.5M", "10M", "10.5M", "11M", "11.5M", "12M", "13M"],
-        rating: "★★★★☆",
+        
         art: "art-shoe",
         description:
           "The mid-top pair is crafted from panels of black, red and white leather for a refined take on the iconic sneaker silhouette."
@@ -3599,7 +3596,7 @@ onclick="filterProducts('Watches')"
         price: 99.99,
         oldPrice: 349.99,
         badge: "New",
-        rating: "★★★★★",
+        
         art: "art-drone",
         description:
           "A premium protective case with a sleek finish and signature IM styling."
@@ -3613,7 +3610,7 @@ onclick="filterProducts('Watches')"
         price: 64.99,
         oldPrice: 84.99,
         badge: "Sale",
-        rating: "★★★★★",
+        
         art: "art-hoodie",
         description:
           "A premium everyday hoodie designed for effortless comfort and style."
@@ -3627,7 +3624,7 @@ onclick="filterProducts('Watches')"
         price: 39.99,
         oldPrice: 79.99,
         badge: "Best Seller",
-        rating: "★★★★☆",
+        
         art: "art-earbuds",
         description:
           "Compact wireless earbuds built for everyday listening and convenience."
@@ -3641,7 +3638,7 @@ onclick="filterProducts('Watches')"
         price: 109.99,
         oldPrice: 199.99,
         badge: "New",
-        rating: "★★★★★",
+        
         art: "art-bag",
         description:
           "A refined carry bag made for work, travel and everyday sophistication."
@@ -3655,7 +3652,7 @@ onclick="filterProducts('Watches')"
         price: 149.99,
         oldPrice: 199.99,
         badge: "Limited",
-        rating: "★★★★★",
+        
         art: "art-electronics",
                 description:
             "A premium-inspired timepiece..."
@@ -3669,7 +3666,7 @@ onclick="filterProducts('Watches')"
         price: 129.99,
         oldPrice: 159.99,
         badge: "New",
-        rating: "★★★★★",
+        
         art: "art-bag",
         description:
             "A stylish and versatile leather bag for everyday use."
@@ -3783,8 +3780,7 @@ async function loadSupabaseProducts() {
         badge:
           product.badge || "",
 
-        rating:
-          "★★★★★",
+        
 
         art:
           "art-bag",
@@ -4242,9 +4238,7 @@ loadCategoryImages();
                 ${product.name}
               </div>
 
-              <div class="product-rating">
-                ${product.rating}
-              </div>
+              
 
               <div class="product-view-count" data-product-view-count data-product-id="${product.id}" aria-live="polite">521 views</div>
 
@@ -5085,9 +5079,7 @@ localStorage.setItem(
         .textContent =
           product.name;
 
-      document.getElementById("modalRating")
-        .textContent =
-          product.rating;
+      
 
       document.getElementById("modalDescription")
         .textContent =
@@ -5388,9 +5380,7 @@ localStorage.setItem(
                   ${product.name}
                 </div>
   
-                <div class="product-rating">
-                  ${product.rating}
-                </div>
+                
 
                 <div class="product-view-count" data-product-view-count data-product-id="${product.id}" aria-live="polite">521 views</div>
 

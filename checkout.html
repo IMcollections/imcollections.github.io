@@ -277,6 +277,10 @@ flex-shrink: 0;
 .preview-quantity { display: flex; align-items: center; gap: 18px; margin: 16px 0; }
 .checkout-cart-dialog .preview-quantity button { margin: 0; min-width: 44px; background: #fff; border: 1px solid #bbb; }
 .preview-shopping-link { display: inline-block; margin-top: 18px; padding: 12px 18px; border-radius: 4px; background: #c6a34a; color: #111; text-decoration: none; font-weight: 600; }
+.checkout-summary-social { display:flex; justify-content:flex-start; margin-top:6px; }
+.checkout-summary-social .checkout-preview-heart { margin-left:0; border:0; background:transparent; padding:4px 0; min-height:36px; }
+.checkout-summary-views,.checkout-summary-wish-status { font-size:12px; color:#666; margin:5px 0; }
+.checkout-summary-wish-status:empty { display:none; }
 .checkout-preview-heart { margin-left:auto; display:inline-flex; align-items:center; justify-content:center; gap:5px; color:#c9962e!important; width:auto!important; min-width:70px; }
 .preview-shopping-link:focus-visible { outline: 3px solid #111; outline-offset: 3px; }
 .order-product-details p { margin: 6px 0; font-size: 14px; line-height: 1.5; white-space: pre-line; overflow-wrap: anywhere; }
@@ -2253,56 +2257,7 @@ function openCheckoutCartPreview(item) {
   plus.addEventListener("click", () => changeCheckoutItem(item, Number(item.quantity) + 1));
   quantity.append(minus, amount, plus);
   const catalogId = checkoutCatalogId(item);
-  const heart = document.createElement("button");
-  heart.type = "button";
-  heart.className = "wishlist checkout-preview-heart";
-  heart.dataset.productId = String(1000000 + catalogId);
-  heart.setAttribute("aria-label", "Add to wishlist");
-  heart.innerHTML = '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" stroke="#c9962e" stroke-width="1.7" fill="none"/></svg><span data-wishlist-count title="Display baseline 521 plus recorded saves">521</span>';
-  const wishStatus = document.createElement("p");
-  wishStatus.setAttribute("role","status");
-  let wishUser = null, saved = false;
-  function paintHeart() {
-    heart.classList.toggle("active", saved);
-    heart.setAttribute("aria-pressed", String(saved));
-    heart.setAttribute("aria-label", saved ? "Remove from wishlist" : "Add to wishlist");
-    heart.querySelector("path").setAttribute("fill", saved ? "#c9962e" : "none");
-  }
-  heart.disabled = true;
-  if (Number.isSafeInteger(catalogId) && catalogId > 0) {
-    (async () => {
-      const auth = await supabaseClient.auth.getUser();
-      wishUser = auth.data?.user || null;
-      if (wishUser) {
-        const result = await supabaseClient.from("im_wishlist").select("product_id").eq("user_id",wishUser.id).eq("product_id",catalogId).maybeSingle();
-        if (result.error) throw result.error;
-        saved = !!result.data;
-      }
-      paintHeart(); heart.disabled = false;
-    })().catch(() => { wishStatus.textContent = "Wishlist unavailable. Please reopen the preview."; });
-    heart.onclick = async () => {
-      if (!wishUser) { wishStatus.textContent = "Sign in to save this item to your wishlist."; return; }
-      heart.disabled = true;
-      try {
-        const auth = await supabaseClient.auth.getUser();
-        if (auth.data?.user?.id !== wishUser.id) throw Error("Session changed. Reopen the preview.");
-        const result = saved ? await supabaseClient.from("im_wishlist").delete().eq("user_id",wishUser.id).eq("product_id",catalogId) : await supabaseClient.from("im_wishlist").upsert({user_id:wishUser.id,product_id:catalogId},{onConflict:"user_id,product_id"});
-        if (result.error) throw result.error;
-        saved = !saved; paintHeart();
-        wishStatus.textContent = saved ? "Added to your wishlist." : "Removed from your wishlist.";
-        window.dispatchEvent(new Event("im-wishlist-updated"));
-      } catch { wishStatus.textContent = "Wishlist could not be updated. Please try again."; }
-      finally { heart.disabled = false; }
-    };
-    quantity.append(heart);
-  }
-  const views = document.createElement("p");
-  views.textContent = "Loading views…";
-  if (Number.isSafeInteger(catalogId) && catalogId > 0) {
-    supabaseClient.rpc("im_product_view_counts",{p_product_ids:[catalogId]}).then(({data,error})=>{
-      views.textContent = error ? "Views unavailable" : Math.max(318, Number(data?.[0]?.view_count ?? 521)-203).toLocaleString()+" views 👀 on this product";
-    }).catch(()=>{views.textContent="Views unavailable";});
-  } else views.hidden = true;
+  const {views,wishStatus} = createCheckoutSocial(item, quantity);
 
   // Present photos first, followed by details and cart controls, as in Quick View.
   content.append(price, gallery, views, productDetails, quantity, wishStatus);
@@ -2411,6 +2366,70 @@ async function loadCheckoutItemDetails() {
   renderCheckoutSavings();
   syncBottomOrderSummary();
 }
+window.addEventListener("im-checkout-heart-state", event => {
+  document.querySelectorAll(".checkout-preview-heart[data-product-id]").forEach(button => {
+    if (Number(button.dataset.productId) === 1000000 + event.detail.id)
+      button.dispatchEvent(new CustomEvent("im-checkout-heart-state",{detail:event.detail}));
+  });
+});
+function createCheckoutSocial(item, host) {
+  const catalogId = checkoutCatalogId(item);
+  const heart = document.createElement("button");
+  heart.type = "button";
+  heart.className = "wishlist checkout-preview-heart";
+  heart.dataset.productId = String(1000000 + catalogId);
+  heart.setAttribute("aria-label", "Add to wishlist");
+  heart.innerHTML = '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" stroke="#c9962e" stroke-width="1.7" fill="none"/></svg><span data-wishlist-count title="Display baseline 521 plus recorded saves">521</span>';
+  const wishStatus = document.createElement("p");
+  wishStatus.setAttribute("role","status");
+  let wishUser = null, saved = false;
+  function paintHeart() {
+    heart.classList.toggle("active", saved);
+    heart.setAttribute("aria-pressed", String(saved));
+    heart.setAttribute("aria-label", saved ? "Remove from wishlist" : "Add to wishlist");
+    heart.querySelector("path").setAttribute("fill", saved ? "#c9962e" : "none");
+  }
+  heart.disabled = true;
+  heart.addEventListener("im-checkout-heart-state", event => { saved = event.detail.saved; paintHeart(); });
+  if (Number.isSafeInteger(catalogId) && catalogId > 0) {
+    (async () => {
+      const auth = await supabaseClient.auth.getUser();
+      wishUser = auth.data?.user || null;
+      if (wishUser) {
+        const result = await supabaseClient.from("im_wishlist").select("product_id").eq("user_id",wishUser.id).eq("product_id",catalogId).maybeSingle();
+        if (result.error) throw result.error;
+        saved = !!result.data;
+      }
+      paintHeart(); heart.disabled = false;
+    })().catch(() => { wishStatus.textContent = "Wishlist unavailable. Please refresh the page."; });
+    heart.onclick = async () => {
+      if (!wishUser) { wishStatus.textContent = "Sign in to save this item to your wishlist."; return; }
+      heart.disabled = true;
+      try {
+        const auth = await supabaseClient.auth.getUser();
+        if (auth.data?.user?.id !== wishUser.id) throw Error("Session changed. Refresh the page.");
+        const result = saved ? await supabaseClient.from("im_wishlist").delete().eq("user_id",wishUser.id).eq("product_id",catalogId) : await supabaseClient.from("im_wishlist").upsert({user_id:wishUser.id,product_id:catalogId},{onConflict:"user_id,product_id"});
+        if (result.error) throw result.error;
+        saved = !saved; paintHeart();
+        window.dispatchEvent(new CustomEvent("im-checkout-heart-state",{detail:{id:catalogId,saved}}));
+        wishStatus.textContent = saved ? "Added to your wishlist." : "Removed from your wishlist.";
+        window.dispatchEvent(new Event("im-wishlist-updated"));
+      } catch { wishStatus.textContent = "Wishlist could not be updated. Please try again."; }
+      finally { heart.disabled = false; }
+    };
+    host.append(heart);
+  }
+  const views = document.createElement("p");
+  views.textContent = "Loading views…";
+  if (Number.isSafeInteger(catalogId) && catalogId > 0) {
+    supabaseClient.rpc("im_product_view_counts",{p_product_ids:[catalogId]}).then(({data,error})=>{
+      views.textContent = error ? "Views unavailable" : Math.max(318, Number(data?.[0]?.view_count ?? 521)-203).toLocaleString()+" views 👀 on this product";
+    }).catch(()=>{views.textContent="Views unavailable";});
+  } else views.hidden = true;
+  return {views,wishStatus};
+
+
+}
 function renderExpandedSummaryItems() {
   checkoutItems.replaceChildren();
   checkoutCart.forEach((product, index) => {
@@ -2441,6 +2460,11 @@ function renderExpandedSummaryItems() {
       original.style.cssText = "margin-left:10px;color:#777;text-decoration:line-through;font-weight:400;";
       price.appendChild(original);
     }
+    const social = document.createElement("div"); social.className = "checkout-summary-social";
+    const {views,wishStatus} = createCheckoutSocial(product,social);
+    views.className = "checkout-summary-views";
+    wishStatus.className = "checkout-summary-wish-status";
+    details.append(views,social,wishStatus);
     row.append(wrapper, details, price); checkoutItems.appendChild(row);
   });
   if (!checkoutCart.length) checkoutItems.textContent = "Your cart is empty.";

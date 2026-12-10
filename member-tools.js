@@ -257,8 +257,7 @@
         const category = el('div', String(product.category || 'Product'));
         category.className = 'im-view-category';
         const productTitle = el('h2', title.textContent);
-        const rating = el('div', '★★★★★'); rating.className = 'im-view-rating';
-        details.append(category, productTitle, rating);
+        details.append(category, productTitle);
         const description = product.description || item.description;
         if (description) { const p = el('p', description); p.className = 'im-view-description'; details.append(p); }
         const currentPrice = Number(product.price ?? item.price);

@@ -278,7 +278,7 @@ flex-shrink: 0;
 .checkout-cart-dialog .preview-quantity button { margin: 0; min-width: 44px; background: #fff; border: 1px solid #bbb; }
 .preview-shopping-link { display: inline-block; margin-top: 18px; padding: 12px 18px; border-radius: 4px; background: #c6a34a; color: #111; text-decoration: none; font-weight: 600; }
 .checkout-summary-social { display:flex; justify-content:flex-start; margin-top:6px; }
-.checkout-summary-social .checkout-preview-heart { margin-left:0; border:0; background:transparent; padding:4px 0; min-height:36px; }
+.checkout-summary-social .checkout-preview-heart { margin-left:0; border:0; background:transparent; padding:4px 0; min-height:44px; flex-wrap:wrap; justify-content:flex-start; font-size:12px; text-align:left; }
 .checkout-summary-views,.checkout-summary-wish-status { font-size:12px; color:#666; margin:5px 0; }
 .checkout-summary-wish-status:empty { display:none; }
 .checkout-preview-heart { margin-left:auto; display:inline-flex; align-items:center; justify-content:center; gap:5px; color:#c9962e!important; width:auto!important; min-width:70px; }
@@ -769,9 +769,9 @@ font-size: 0 !important;
 
 /* IM Collections: roomier responsive checkout product rows and gallery. */
 .order-item { gap: 14px; align-items: start; }
-.order-item > .summary-thumbnail { width:112px; max-width:100%; }
+.order-item > .summary-thumbnail { width:140px; max-width:100%; }
 .order-item .summary-thumbnail-button { display:block; width:100%; }
-.order-item .summary-thumbnail-button img { width:100%; height:132px; object-fit:contain; }
+.order-item .summary-thumbnail-button img { width:100%; height:175px; object-fit:contain; }
 .order-item > div:nth-child(2) { min-width:0; overflow-wrap:anywhere; }
 .order-item .order-price { white-space:nowrap; }
 .summary-thumbnails { gap:16px; }
@@ -832,9 +832,9 @@ font-size: 0 !important;
   margin-top:12px;background:#c9a44c;color:#111;
 }
 @media(max-width:600px) {
-  .order-item { grid-template-columns:100px minmax(0,1fr);gap:10px; }
-  .order-item > .summary-thumbnail { width:100px; }
-  .order-item .summary-thumbnail-button img { width:100%;height:122px; }
+  .order-item { grid-template-columns:minmax(120px,42%) minmax(0,1fr);gap:12px; }
+  .order-item > .summary-thumbnail { width:100%; }
+  .order-item .summary-thumbnail-button img { width:100%;height:180px; }
   .order-item .order-price { grid-column:2;justify-self:start;margin-top:-5px; }
   .order-item .order-name { font-size:16px; }
   .summary-thumbnail-card { flex-basis:158px; }
@@ -2380,11 +2380,15 @@ function createCheckoutSocial(item, host) {
   heart.dataset.productId = String(1000000 + catalogId);
   heart.setAttribute("aria-label", "Add to wishlist");
   heart.innerHTML = '<svg viewBox="0 0 24 24" width="25" height="25" aria-hidden="true"><path d="M20.8 4.6a5.5 5.5 0 0 0-7.8 0L12 5.7l-1.1-1.1a5.5 5.5 0 0 0-7.8 7.8L12 21l8.8-8.6a5.5 5.5 0 0 0 0-7.8Z" stroke="#c9962e" stroke-width="1.7" fill="none"/></svg><span data-wishlist-count title="Display baseline 521 plus recorded saves">521</span>';
+  const wishLabel = document.createElement("span");
+  wishLabel.textContent = "Add to Wishlist";
+  heart.insertBefore(wishLabel, heart.querySelector("[data-wishlist-count]"));
   const wishStatus = document.createElement("p");
   wishStatus.setAttribute("role","status");
   let wishUser = null, saved = false;
   function paintHeart() {
     heart.classList.toggle("active", saved);
+    wishLabel.textContent = saved ? "Added to Wishlist" : "Add to Wishlist";
     heart.setAttribute("aria-pressed", String(saved));
     heart.setAttribute("aria-label", saved ? "Remove from wishlist" : "Add to wishlist");
     heart.querySelector("path").setAttribute("fill", saved ? "#c9962e" : "none");

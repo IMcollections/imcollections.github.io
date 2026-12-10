@@ -2300,7 +2300,7 @@ function openCheckoutCartPreview(item) {
   views.textContent = "Loading views…";
   if (Number.isSafeInteger(catalogId) && catalogId > 0) {
     supabaseClient.rpc("im_product_view_counts",{p_product_ids:[catalogId]}).then(({data,error})=>{
-      views.textContent = error ? "Views unavailable" : "👀 "+Math.max(318, Number(data?.[0]?.view_count ?? 521)-203).toLocaleString()+" views";
+      views.textContent = error ? "Views unavailable" : Math.max(318, Number(data?.[0]?.view_count ?? 521)-203).toLocaleString()+" views 👀 on this product";
     }).catch(()=>{views.textContent="Views unavailable";});
   } else views.hidden = true;
 

@@ -11,7 +11,7 @@
   }
 
   function setCount(displayId, count) {
-    const text = `${Number(count).toLocaleString()} views`;
+    const text = `👀 ${Number(count).toLocaleString()} views`;
     document.querySelectorAll(`[data-product-view-count][data-product-id="${CSS.escape(String(displayId))}"]`)
       .forEach((node) => { node.textContent = text; });
     const modal = document.getElementById("modalViews");
@@ -29,7 +29,7 @@
     const local = readLocal();
     for (const node of nodes) {
       if (!catalogId(node.dataset.productId)) {
-        const count = Math.max(521, Number(local[String(node.dataset.productId)]) || 521);
+        const count = Math.max(318, (Number(local[String(node.dataset.productId)]) || 521) - 203);
         setCount(node.dataset.productId, count);
       }
     }
@@ -42,7 +42,7 @@
       const map = new Map((data || []).map((row) => [Number(row.product_id), Number(row.view_count)]));
       for (const node of document.querySelectorAll("[data-product-view-count]")) {
         const id = catalogId(node.dataset.productId);
-        if (id) setCount(node.dataset.productId, map.get(id) || 521);
+        if (id) setCount(node.dataset.productId, Math.max(318, (map.get(id) || 521) - 203));
       }
     } catch (error) {
       console.warn("Product view counts could not be refreshed:", error);
@@ -55,7 +55,7 @@
       try {
         const { data, error } = await db.rpc("im_record_product_view", { p_product_id: id });
         if (error) throw error;
-        setCount(displayId, Number(data) || 522);
+        setCount(displayId, Math.max(318, (Number(data) || 522) - 203));
         return;
       } catch (error) {
         console.warn("Global product view could not be saved:", error);
@@ -66,7 +66,7 @@
     const key = String(displayId);
     counts[key] = Math.max(521, Number(counts[key]) || 521) + 1;
     localStorage.setItem(localKey, JSON.stringify(counts));
-    setCount(displayId, counts[key]);
+    setCount(displayId, counts[key] - 203);
   }
 
   window.recordProductView = record;

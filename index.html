@@ -3474,7 +3474,7 @@ onclick="filterProducts('Watches')"
 
         
 
-        <div id="modalViews" class="product-view-count" aria-live="polite">👀 318 views</div>
+        <div id="modalViews" class="product-view-count" aria-live="polite">318 views 👀 on this product</div>
 
         <p id="modalDescription"></p>
         <div id="imProductPackageDetails" class="im-product-package-details" hidden aria-label="Shipping package information"></div>
@@ -4240,7 +4240,7 @@ loadCategoryImages();
 
               
 
-              <div class="product-view-count" data-product-view-count data-product-id="${product.id}" aria-live="polite">👀 318 views</div>
+              <div class="product-view-count" data-product-view-count data-product-id="${product.id}" aria-live="polite">318 views 👀 on this product</div>
 
               <div class="product-price">
 
@@ -5103,7 +5103,7 @@ localStorage.setItem(
       const modalViews = document.getElementById("modalViews");
       const cardViewBadge = [...document.querySelectorAll("[data-product-view-count]")]
         .find(badge => Number(badge.dataset.productId) === Number(product.id));
-      if (modalViews) modalViews.textContent = cardViewBadge?.textContent || '👀 318 views';
+      if (modalViews) modalViews.textContent = cardViewBadge?.textContent || '318 views 👀 on this product';
       // Record after setting the initial modal count so the async result stays visible.
       if (typeof recordProductView === "function") {
         recordProductView(product.id);
@@ -5382,7 +5382,7 @@ localStorage.setItem(
   
                 
 
-                <div class="product-view-count" data-product-view-count data-product-id="${product.id}" aria-live="polite">👀 318 views</div>
+                <div class="product-view-count" data-product-view-count data-product-id="${product.id}" aria-live="polite">318 views 👀 on this product</div>
 
                 <div class="product-price">
                   <span class="price">
@@ -5654,7 +5654,7 @@ updateAccountLinks();
 })();
 </script>
     <script src="wishlist-counts.js?v=20261013-base521"></script>
-      <script src="products-views.js?v=20261210-base318"></script>
+      <script src="products-views.js?v=20261210-product-label"></script>
 
 <script>
 /* IM Collections — multiple photos per Design Manager slot.

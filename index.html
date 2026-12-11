@@ -3797,6 +3797,7 @@ async function loadSupabaseProducts() {
 
         description:
           product.description || "",
+        size_guide: Array.isArray(product.size_guide) ? product.size_guide : [],
         shipping_weight_oz: product.shipping_weight_oz,
         package_length_in: product.package_length_in,
         package_width_in: product.package_width_in,
@@ -5080,7 +5081,7 @@ localStorage.setItem(
         sizeHeading.className = "im-size-heading";
         sizeHeading.append(label);
         sizeField.append(sizeHeading, choices, selected, error);
-        if (/t[ -]?shirts?|\btees?\b/i.test(product.name || "")) {
+        if (Array.isArray(product.size_guide) && product.size_guide.length) {
           const guide = document.createElement("button");
           guide.type = "button";
           guide.className = "im-size-guide-toggle";
@@ -5091,7 +5092,14 @@ localStorage.setItem(
           panel.id = "imQuickSizeGuide";
           panel.className = "im-size-guide-panel";
           panel.hidden = true;
-          panel.innerHTML = '<h3>Size Guide — T-shirts</h3><p>Approximate standard garment measurements (inches). Not verified for this product.</p><table><thead><tr><th>Size</th><th>Chest width</th><th>Body length</th></tr></thead><tbody><tr><td>S</td><td>18</td><td>28</td></tr><tr><td>M</td><td>20</td><td>29</td></tr><tr><td>L</td><td>22</td><td>30</td></tr><tr><td>XL</td><td>24</td><td>31</td></tr><tr><td>2XL</td><td>26</td><td>32</td></tr><tr><td>3XL</td><td>28</td><td>33</td></tr></tbody></table><p>Chest: measure flat from armpit to armpit. Body length: highest shoulder point to bottom hem. Actual measurements vary by style and manufacturer.</p>';
+          panel.innerHTML = '<h3>Size Guide</h3><p>Garment measurements in inches.</p><table><thead><tr><th>Size</th><th>Chest width</th><th>Body length</th></tr></thead><tbody></tbody></table><p>Chest: measure flat from armpit to armpit. Body length: highest shoulder point to bottom hem.</p>';
+          for (const row of product.size_guide) {
+            const tr = document.createElement("tr");
+            for (const value of [row.size,row.chest,row.length]) {
+              const td = document.createElement("td");td.textContent=String(value ?? "");tr.append(td);
+            }
+            panel.querySelector("tbody").append(tr);
+          }
           guide.addEventListener("click", () => {
             panel.hidden = !panel.hidden;
             guide.setAttribute("aria-expanded", String(!panel.hidden));

@@ -2620,6 +2620,16 @@ footer { background:#101010; }
   .cart-thumb, .cart-thumb-button { width:98px; height:132px; }
 }
 </style>
+<style>
+.im-size-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.im-size-guide-toggle{background:none;border:0;color:#946b18;text-decoration:underline;font:inherit;font-size:14px;font-weight:600;cursor:pointer;padding:8px 0}
+.im-size-guide-panel{margin-top:12px;padding:12px;border:1px solid #ddd;background:#faf9f6;color:#333;font-size:13px}
+.im-size-guide-panel[hidden]{display:none!important}
+.im-size-guide-panel h3{font-size:16px;margin:0 0 8px}
+.im-size-guide-panel p{font-size:13px;line-height:1.5;margin:8px 0}
+.im-size-guide-panel table{width:100%;border-collapse:collapse;text-align:center;font-size:13px}
+.im-size-guide-panel th,.im-size-guide-panel td{padding:7px 3px;border-bottom:1px solid #ddd}
+</style>
 </head>
 
 <body>
@@ -5066,7 +5076,29 @@ localStorage.setItem(
           });
           choices.append(button);
         }
-        sizeField.append(label, choices, selected, error);
+        const sizeHeading = document.createElement("div");
+        sizeHeading.className = "im-size-heading";
+        sizeHeading.append(label);
+        sizeField.append(sizeHeading, choices, selected, error);
+        if (/t[ -]?shirts?|\btees?\b/i.test(product.name || "")) {
+          const guide = document.createElement("button");
+          guide.type = "button";
+          guide.className = "im-size-guide-toggle";
+          guide.textContent = "Size Guide";
+          guide.setAttribute("aria-expanded", "false");
+          guide.setAttribute("aria-controls", "imQuickSizeGuide");
+          const panel = document.createElement("section");
+          panel.id = "imQuickSizeGuide";
+          panel.className = "im-size-guide-panel";
+          panel.hidden = true;
+          panel.innerHTML = '<h3>Size Guide — T-shirts</h3><p>Approximate standard garment measurements (inches). Not verified for this product.</p><table><thead><tr><th>Size</th><th>Chest width</th><th>Body length</th></tr></thead><tbody><tr><td>S</td><td>18</td><td>28</td></tr><tr><td>M</td><td>20</td><td>29</td></tr><tr><td>L</td><td>22</td><td>30</td></tr><tr><td>XL</td><td>24</td><td>31</td></tr><tr><td>2XL</td><td>26</td><td>32</td></tr><tr><td>3XL</td><td>28</td><td>33</td></tr></tbody></table><p>Chest: measure flat from armpit to armpit. Body length: highest shoulder point to bottom hem. Actual measurements vary by style and manufacturer.</p>';
+          guide.addEventListener("click", () => {
+            panel.hidden = !panel.hidden;
+            guide.setAttribute("aria-expanded", String(!panel.hidden));
+          });
+          sizeHeading.append(guide);
+          sizeField.append(panel);
+        }
         variants.append(sizeField);
       }
       addVariantSelect("Color", "modalColorSelect", product.colors, product.color);

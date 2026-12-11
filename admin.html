@@ -356,6 +356,14 @@
         <div class="admin-size-options" id="adminSizeOptions" role="group" aria-label="Available sizes"></div>
       </div>
 
+      <div class="full" id="adminSizeGuide">
+        <label><input type="checkbox" id="enableSizeGuide" style="width:auto"> Enable Size Guide (inches)</label>
+        <p class="size-help">Enter actual garment chest width (flat) and body length. Leave disabled for products without a guide.</p>
+        <div id="sizeGuideFields" hidden>
+          <div id="sizeGuideRows"></div>
+          <button type="button" id="addSizeGuideRow">+ Add size</button>
+        </div>
+      </div>
       <div>
         <label>Condition</label>
 
@@ -531,6 +539,40 @@ let selectedImages = [];
    No new Supabase table or column is needed. */
 const adminClothesSizes = ["XS", "S", "M", "L", "XL", "2XL", "3XL"];
 const adminShoeSizes = ["5M", "5.5M", "6M", "6.5M", "7M", "7.5M", "8M", "8.5M", "9M", "9.5M", "10M", "10.5M", "11M", "11.5M", "12M", "13M"];
+
+function addSizeGuideRow(row = {}) {
+  const line = document.createElement("div");
+  line.style.cssText = "display:grid;grid-template-columns:1fr 1fr 1fr auto;gap:6px;margin:8px 0;align-items:center";
+  for (const [key,label] of [["size","Size"],["chest","Chest width (in)"],["length","Body length (in)"]]) {
+    const input = document.createElement("input"); input.dataset.field = key; input.placeholder = label; input.setAttribute("aria-label",label);
+    if(key !== "size"){input.type="number";input.min="0.1";input.step="any";}
+    input.value = row[key] ?? ""; line.append(input);
+  }
+  const remove = document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Remove size");remove.onclick=()=>line.remove();line.append(remove);
+  document.getElementById("sizeGuideRows").append(line);
+}
+function setSizeGuide(rows) {
+  const enabled = Array.isArray(rows) && rows.length > 0;
+  document.getElementById("enableSizeGuide").checked=enabled;
+  document.getElementById("sizeGuideFields").hidden=!enabled;
+  document.getElementById("sizeGuideRows").replaceChildren();
+  if(enabled) rows.forEach(addSizeGuideRow);
+}
+function getSizeGuide() {
+  if(!document.getElementById("enableSizeGuide").checked)return [];
+  const rows=[...document.getElementById("sizeGuideRows").children].map(line=>({size:line.querySelector('[data-field="size"]').value.trim(),chest:Number(line.querySelector('[data-field="chest"]').value),length:Number(line.querySelector('[data-field="length"]').value)}));
+  if(!rows.length||rows.some(r=>!r.size||!Number.isFinite(r.chest)||!Number.isFinite(r.length)||r.chest<=0||r.length<=0)||new Set(rows.map(r=>r.size.toUpperCase())).size!==rows.length)throw Error("Enter unique sizes and positive chest and body length measurements.");
+  return rows;
+}
+document.getElementById("enableSizeGuide").addEventListener("change",event=>{
+  document.getElementById("sizeGuideFields").hidden=!event.target.checked;
+  if(event.target.checked&&!document.getElementById("sizeGuideRows").children.length) {
+    const sizes=splitAdminSizes(document.getElementById("size").value);
+    (sizes.length?sizes:["S","M","L","XL","2XL","3XL"]).forEach(size=>addSizeGuideRow({size}));
+  }
+});
+document.getElementById("addSizeGuideRow").onclick=()=>addSizeGuideRow();
+
 function splitAdminSizes(value) {
   return [...new Set(String(value || "").split(/[,;\n]+/).map(s => s.trim()).filter(Boolean))];
 }
@@ -895,6 +937,7 @@ if (editingProductId) {
         featured: featured,
         allow_make_offer: document.getElementById("allowMakeOffer").checked,
 
+        size_guide: getSizeGuide(),
         shipping_weight_oz: shippingMeasurements.shippingWeightOz,
         package_length_in: shippingMeasurements.packageLengthIn,
         package_width_in: shippingMeasurements.packageWidthIn,
@@ -1032,6 +1075,7 @@ function resetForm() {
   selectedImages = [];
 
   previewGrid.innerHTML = "";
+  setSizeGuide([]);
   renderAdminSizes();
 
 }
@@ -1132,6 +1176,7 @@ setAdminClassifications(Array.isArray(data.classifications) && data.classificati
 setAdminColors(data.color || "");
 
 document.getElementById("size").value = data.size || "";
+setSizeGuide(data.size_guide);
 renderAdminSizes();
 document.getElementById("condition").value = data.condition || "";
  document.getElementById("quantity").value = data.quantity || 1;

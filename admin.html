@@ -253,6 +253,10 @@
     #adminLogin label { display:block; margin:14px 0 6px; }
     #adminLogin input { width:100%; }
     #adminLogin button { margin-top:18px; width:100%; }
+    #adminSignIn { display:block; min-height:56px; padding:16px 20px; font-family:inherit; font-size:18px; line-height:1.25; font-weight:700; border:0; border-radius:10px; background:#367feb; color:#fff; cursor:pointer; touch-action:manipulation; }
+    #adminSignIn:focus-visible { outline:3px solid #111; outline-offset:3px; }
+    #adminSignIn:disabled { opacity:.65; cursor:wait; }
+    @media (max-width:600px) { #adminSignIn { min-height:60px; font-size:19px; } }
     #adminLoginStatus { font-size:14px; margin-top:12px; min-height:20px; color:#9b2525; overflow-wrap:anywhere; }
     #adminSession { max-width:760px; margin:0 auto 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:14px; }
     #adminSignedInEmail { overflow-wrap:anywhere; }

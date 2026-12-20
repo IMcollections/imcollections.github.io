@@ -210,6 +210,39 @@
     .bundle-note { font-size:13px; color:#555; margin-top:8px; line-height:1.5; }
     .bundle-total { padding:12px; background:#f8f6f0; border-radius:8px; font-weight:bold; margin-top:14px; }
     @media(max-width:500px) {.bundle-item{ grid-template-columns:20px 40px minmax(0,1fr) 60px; gap:7px;padding:7px;}.bundle-item img{width:40px;height:48px;} }
+
+    /* Manage Products — isolated from add-product and bundle forms. */
+    .manage-products-card h2 { margin-bottom: 8px; }
+    .manage-products-intro { margin-bottom: 16px; color: #666; font-size: 14px; line-height: 1.5; }
+    .product-admin-toolbar { display: grid; gap: 8px; margin-bottom: 16px; }
+    .product-admin-count { font-size: 13px; color: #666; }
+    #productsList { display: grid; gap: 12px; }
+    .product-admin-item { display: grid; grid-template-columns: 80px minmax(0, 1fr); gap: 12px; align-items: start; border: 1px solid #e5e1d8; border-radius: 12px; padding: 12px; background: #fff; }
+    .product-admin-photo { width: 100%; aspect-ratio: 1; border-radius: 8px; background: #f4f2ee; overflow: hidden; display: grid; place-items: center; }
+    .product-admin-photo img { display: block; width: 100%; height: 100%; object-fit: contain; }
+    .product-admin-placeholder { font-size: 11px; color: #666; text-align: center; padding: 4px; }
+    .product-admin-details { min-width: 0; display: grid; gap: 5px; }
+    .product-admin-name { font-size: 16px; font-weight: 700; line-height: 1.3; overflow-wrap: anywhere; }
+    .product-admin-price { font-size: 16px; font-weight: 700; color: #111; }
+    .product-admin-meta { font-size: 13px; line-height: 1.4; color: #666; overflow-wrap: anywhere; }
+    .product-admin-stock { font-size: 12px; font-weight: 700; color: #267247; }
+    .product-admin-stock.is-empty { color: #a32222; }
+    .product-admin-stock.is-unknown { color: #666; }
+    .product-admin-offer { width: fit-content; background: #f9f1de; color: #74521b; border-radius: 5px; padding: 3px 6px; font-size: 11px; font-weight: 700; }
+    .product-admin-actions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 10px; }
+    .product-admin-actions button { font: inherit; font-size: 14px; font-weight: 700; min-height: 44px; padding: 10px; cursor: pointer; border: 1px solid transparent; border-radius: 9px; }
+    .product-admin-edit { background: #111; color: #fff; }
+    .product-admin-delete { background: #fff5f5; border-color: #ecd0d0 !important; color: #a32222; }
+    .product-admin-actions button:focus-visible { outline: 2px solid #b68a36; outline-offset: 3px; }
+    @media (min-width: 601px) {
+      .product-admin-item { grid-template-columns: 86px minmax(0, 1fr) auto; align-items: center; }
+      .product-admin-actions { grid-column: auto; grid-template-columns: auto auto; }
+      .product-admin-actions button { min-width: 76px; }
+    }
+    @media (max-width: 380px) {
+      .manage-products-card { padding: 14px; }
+      .product-admin-item { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 10px; }
+    }
   </style>
 </head>
 
@@ -491,16 +524,15 @@
 ========================================= -->
 
 <div class="admin-wrap">
-  <div class="card">
-    <h2 style="margin-bottom:15px;">Manage Products</h2>
-
-    <p style="margin-bottom:15px; color:#666;">
-      Edit product information or delete products.
-    </p>
-
-    <div id="productsList">
-      Loading products...
+  <div class="card manage-products-card">
+    <h2>Manage Products</h2>
+    <p class="manage-products-intro">Search, edit or delete existing products.</p>
+    <div class="product-admin-toolbar">
+      <label for="manageProductSearch">Search products</label>
+      <input type="search" id="manageProductSearch" placeholder="Name, category or department" autocomplete="off">
+      <span class="product-admin-count" id="manageProductCount" aria-live="polite"></span>
     </div>
+    <div id="productsList">Loading products...</div>
   </div>
 </div>
 <script>
@@ -1093,45 +1125,124 @@ function showError(text) {
    MANAGE PRODUCTS
 ========================= */
 
-const productsList =
-  document.getElementById("productsList");
+const productsList = document.getElementById("productsList");
+const manageProductSearch = document.getElementById("manageProductSearch");
+const manageProductCount = document.getElementById("manageProductCount");
+let managedProducts = [];
+let managedProductsState = "loading";
+const adminPriceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
 
+function renderManagedProducts() {
+  productsList.replaceChildren();
+  manageProductCount.textContent = "";
+  if (managedProductsState !== "ready") {
+    productsList.textContent = managedProductsState === "error"
+      ? "Could not load products." : "Loading products...";
+    return;
+  }
+  const search = manageProductSearch.value.trim().toLowerCase();
+  const visible = managedProducts.filter(product => {
+    const fields = [product.name, product.category, product.department, product.size, product.color];
+    return !search || fields.filter(value => value != null).join(" ").toLowerCase().includes(search);
+  });
+  manageProductCount.textContent = search
+    ? visible.length + " of " + managedProducts.length + " products"
+    : managedProducts.length + (managedProducts.length === 1 ? " product" : " products");
+  if (!visible.length) {
+    productsList.textContent = search ? "No matching products." : "No products found.";
+    return;
+  }
+  const fragment = document.createDocumentFragment();
+  for (const product of visible) {
+    const name = product.name || "Unnamed Product";
+    const row = document.createElement("article");
+    row.className = "product-admin-item";
 
-  async function loadProducts() {
-  productsList.innerHTML = "Loading products...";
+    const photo = document.createElement("div");
+    photo.className = "product-admin-photo";
+    const placeholder = document.createElement("span");
+    placeholder.className = "product-admin-placeholder";
+    placeholder.textContent = "No photo";
+    photo.append(placeholder);
+    const imageUrl = Array.isArray(product.image_urls) ? product.image_urls.find(url => typeof url === "string" && url.trim()) : null;
+    if (imageUrl) {
+      const img = document.createElement("img");
+      img.alt = "";
+      img.loading = "lazy";
+      img.addEventListener("error", () => { img.remove(); placeholder.hidden = false; });
+      placeholder.hidden = true;
+      photo.append(img);
+      img.src = imageUrl;
+    }
 
+    const details = document.createElement("div");
+    details.className = "product-admin-details";
+    const title = document.createElement("h3");
+    title.className = "product-admin-name";
+    title.textContent = name;
+    const price = document.createElement("div");
+    price.className = "product-admin-price";
+    const amount = Number(product.price);
+    price.textContent = adminPriceFormat.format(Number.isFinite(amount) ? amount : 0);
+    const meta = document.createElement("div");
+    meta.className = "product-admin-meta";
+    meta.textContent = [product.category || "Other", product.department || "Unisex"].join(" · ");
+    const stock = document.createElement("div");
+    stock.className = "product-admin-stock";
+    const quantity = Number(product.quantity);
+    if (product.quantity == null || !Number.isFinite(quantity)) {
+      stock.classList.add("is-unknown");
+      stock.textContent = "Stock not set";
+    } else {
+      if (quantity <= 0) stock.classList.add("is-empty");
+      stock.textContent = quantity <= 0 ? "Out of stock" : "In stock: " + quantity;
+    }
+    details.append(title, price, meta, stock);
+    if (product.allow_make_offer) {
+      const offer = document.createElement("span");
+      offer.className = "product-admin-offer";
+      offer.textContent = "Make an Offer enabled";
+      details.append(offer);
+    }
+    const actions = document.createElement("div");
+    actions.className = "product-admin-actions";
+    const edit = document.createElement("button");
+    edit.type = "button";
+    edit.className = "product-admin-edit";
+    edit.textContent = "Edit";
+    edit.setAttribute("aria-label", "Edit " + name);
+    edit.addEventListener("click", () => editProduct(product.id));
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "product-admin-delete";
+    remove.textContent = "Delete";
+    remove.setAttribute("aria-label", "Delete " + name);
+    remove.addEventListener("click", () => deleteProduct(product.id));
+    actions.append(edit, remove);
+    row.append(photo, details, actions);
+    fragment.append(row);
+  }
+  productsList.append(fragment);
+}
+
+manageProductSearch.addEventListener("input", renderManagedProducts);
+
+async function loadProducts() {
+  managedProductsState = "loading";
+  renderManagedProducts();
   const { data, error } = await supabaseClient
     .from("products")
     .select("*")
     .order("id", { ascending: false });
 
   if (error) {
-    productsList.innerHTML = "Could not load products.";
+    managedProductsState = "error";
     console.error(error);
-    return;
+  } else {
+    managedProducts = data || [];
+    managedProductsState = "ready";
   }
-
-  console.log("Products:", data);
-
-   if (!data || data.length === 0) {
-  productsList.innerHTML = "No products found.";
-  return;
-}
-
-productsList.innerHTML = data.map(product => `
-  <div class="product-admin-item">
-    <strong>${product.name || "Unnamed Product"}</strong><br>
-    <span>$${product.price || "0.00"} · ${product.category || "Other"} · ${product.department || "Unisex"}${product.allow_make_offer ? " · Make an Offer Enabled" : ""}</span><br><br>
-
-    <button type="button" onclick="editProduct(${product.id})">
-      Edit
-    </button>
-
-    <button type="button" onclick="deleteProduct(${product.id})">
-      Delete
-    </button>
-  </div>
-`).join("");
+  renderManagedProducts();
 }
 
  async function deleteProduct(id) {
@@ -1179,7 +1290,7 @@ document.getElementById("size").value = data.size || "";
 setSizeGuide(data.size_guide);
 renderAdminSizes();
 document.getElementById("condition").value = data.condition || "";
- document.getElementById("quantity").value = data.quantity || 1;
+ document.getElementById("quantity").value = data.quantity ?? 1;
  [
    ["shippingWeightOz", "shipping_weight_oz"],
    ["packageLengthIn", "package_length_in"],

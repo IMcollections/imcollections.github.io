@@ -2023,8 +2023,13 @@ async function verifyCheckoutInventory() {
     quantities.set(id, (quantities.get(id) || 0) + quantity);
   }
   const {data, error} = await supabaseClient.from("products")
-    .select("id,name,quantity").in("id", [...quantities.keys()]);
+    .select("id,name,quantity,variant_availability").in("id", [...quantities.keys()]);
   if (error || !Array.isArray(data)) throw Error("Inventory could not be verified. Please try again; no payment was confirmed.");
+  for (const item of checkoutCart) {
+    const product=data.find(p=>Number(p.id)===checkoutCatalogId(item));
+    if(product?.variant_availability?.length&&!product.variant_availability.some(v=>v.size===String(item.size||"")&&v.color===String(item.color||"")&&v.status==="available"))
+      throw Error((product.name||"A product")+" is unavailable in the selected size/color. Update your cart before payment.");
+  }
   for (const [id, quantity] of quantities) {
     const product = data.find(p => Number(p.id) === id);
     const stock = Number(product?.quantity);
@@ -2056,8 +2061,8 @@ payButton.addEventListener("click", async () => {
     const shippingMethod=document.querySelector('input[name="shippingMethod"]:checked')?.value||"standard";
     if (shippingMethod !== "standard") throw Error("This Stripe test draft only supports standard shipping until server pricing is verified.");
     if (appliedPromoCode || useReferralRewards) throw Error("Stripe discount and referral settlement has not been verified. Clear rewards/promotions before this test.");
-    await verifyCheckoutInventory();
     if (!stripeAttemptId) {
+      await verifyCheckoutInventory();
       checkoutNotice("Calculating destination-based sales tax with Stripe Tax (sandbox)…");
       const {data:{session}}=await supabaseClient.auth.getSession();
       const attemptId=crypto.randomUUID();

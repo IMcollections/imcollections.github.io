@@ -248,11 +248,35 @@
       .manage-products-card { padding: 14px; }
       .product-admin-item { grid-template-columns: 64px minmax(0, 1fr); gap: 10px; padding: 10px; }
     }
+    #adminWorkspace[hidden], #adminLogin[hidden], #adminSession[hidden] { display:none !important; }
+    #adminLogin { max-width:440px; margin:32px auto; }
+    #adminLogin label { display:block; margin:14px 0 6px; }
+    #adminLogin input { width:100%; }
+    #adminLogin button { margin-top:18px; width:100%; }
+    #adminLoginStatus { font-size:14px; margin-top:12px; min-height:20px; color:#9b2525; overflow-wrap:anywhere; }
+    #adminSession { max-width:760px; margin:0 auto 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:14px; }
+    #adminSignedInEmail { overflow-wrap:anywhere; }
+    #adminSession button { width:auto; padding:10px 16px; }
   </style>
 </head>
 
 <body>
 
+<section class="card" id="adminLogin" aria-labelledby="adminLoginTitle">
+  <div class="admin-header"><h1>IM Collections</h1><p id="adminLoginTitle">Product Management sign in</p></div>
+  <form id="adminLoginForm">
+    <label for="adminEmail">Administrator email</label>
+    <input type="email" id="adminEmail" autocomplete="username" required>
+    <label for="adminPassword">Password</label>
+    <input type="password" id="adminPassword" autocomplete="current-password" required>
+    <button type="submit" id="adminSignIn">Sign In</button>
+  </form>
+  <p id="adminLoginStatus" role="status" aria-live="polite">Checking sign-in…</p>
+  <p style="font-size:13px;margin-top:14px;">New administrator? <a href="Register.html">Create and verify an account</a>, then request administrator approval.</p>
+  <p style="font-size:13px;margin-top:12px;"><a href="index.html">Return to storefront</a></p>
+</section>
+<div id="adminSession" hidden><span>Signed in as <strong id="adminSignedInEmail"></strong></span><button type="button" id="adminSignOut">Sign Out</button></div>
+<main id="adminWorkspace" hidden>
 <div class="admin-wrap">
 
   <div class="admin-header">
@@ -542,6 +566,7 @@
     <div id="productsList">Loading products...</div>
   </div>
 </div>
+</main>
 <script>
 
 const SUPABASE_URL =
@@ -553,7 +578,8 @@ const SUPABASE_KEY =
 const supabaseClient =
   window.supabase.createClient(
     SUPABASE_URL,
-    SUPABASE_KEY
+    SUPABASE_KEY,
+    { auth: { storageKey: "im-product-admin-auth" } }
   );
 
 const dropZone =
@@ -1401,7 +1427,6 @@ existingImages.forEach(url => {
   window.scrollTo({ top: 0, behavior: "smooth" });
 }
   
-  loadProducts();
 
 /* =====================================================
    BUNDLE BUILDER — creates a separate Supabase product.
@@ -1517,7 +1542,78 @@ document.getElementById('createBundle').addEventListener('click', async () => {
   } catch (error) { bundleStatus('Could not create bundle: '+error.message,true); }
   finally { button.disabled=false; button.textContent='Create Bundle Listing'; }
 });
-refreshBundleCatalog();
+
+/* Product administrator authorization. The database enforces the same membership check. */
+const adminLogin = document.getElementById("adminLogin");
+const adminWorkspace = document.getElementById("adminWorkspace");
+const adminSession = document.getElementById("adminSession");
+const adminLoginStatus = document.getElementById("adminLoginStatus");
+const adminSignIn = document.getElementById("adminSignIn");
+let activeAdminId = null;
+let adminAuthVersion = 0;
+function showAdminGate(message) {
+  activeAdminId = null;
+  adminWorkspace.hidden = true;
+  adminSession.hidden = true;
+  adminLogin.hidden = false;
+  adminLoginStatus.textContent = message;
+}
+async function checkAdminAccess() {
+  const version = ++adminAuthVersion;
+  try {
+    const {data:{user}, error:authError} = await supabaseClient.auth.getUser();
+    if (version !== adminAuthVersion) return;
+    if (authError || !user) { showAdminGate("Sign in using an approved administrator account."); return; }
+    const {data:member,error} = await supabaseClient.from("im_product_admins").select("user_id").eq("user_id",user.id).maybeSingle();
+    if (version !== adminAuthVersion) return;
+    if (error || !member) {
+      showAdminGate(error ? "Administrator access could not be verified. Please try again." : "This account is not approved for Product Management yet. Contact the owner.");
+      await supabaseClient.auth.signOut({scope:"local"});
+      return;
+    }
+    const changed = activeAdminId !== user.id;
+    activeAdminId = user.id;
+    document.getElementById("adminSignedInEmail").textContent = user.email || "Administrator";
+    adminLogin.hidden = true;
+    adminSession.hidden = false;
+    adminWorkspace.hidden = false;
+    if (changed) await Promise.all([loadProducts(),refreshBundleCatalog()]);
+  } catch(error) {
+    if (version === adminAuthVersion) showAdminGate("Unable to verify administrator access. Please try again.");
+    console.error(error);
+  }
+}
+document.getElementById("adminLoginForm").addEventListener("submit",async event=>{
+  event.preventDefault();
+  adminSignIn.disabled = true;
+  adminLoginStatus.textContent = "Signing in…";
+  try {
+    const email = document.getElementById("adminEmail").value.trim();
+    const password = document.getElementById("adminPassword").value;
+    const {error} = await supabaseClient.auth.signInWithPassword({email,password});
+    if(error) throw error;
+    document.getElementById("adminPassword").value = "";
+    await checkAdminAccess();
+  } catch(error) {
+    showAdminGate("Sign-in failed. Check your email, password, and account verification.");
+  } finally { adminSignIn.disabled = false; }
+});
+document.getElementById("adminSignOut").addEventListener("click",async ()=>{
+  ++adminAuthVersion;
+  showAdminGate("Signing out…");
+  const {error} = await supabaseClient.auth.signOut({scope:"local"});
+  if(error) { showAdminGate("Sign-out could not be confirmed. Reload to try again."); return; }
+  location.reload();
+});
+supabaseClient.auth.onAuthStateChange((event)=>{
+  if(event === "SIGNED_OUT") {
+    ++adminAuthVersion;
+    if(!adminWorkspace.hidden) location.reload();
+    else if(!adminLoginStatus.textContent.includes("not approved")) showAdminGate("Sign in using an approved administrator account.");
+  } else if(event === "TOKEN_REFRESHED") setTimeout(checkAdminAccess,0);
+});
+checkAdminAccess();
+
 </script>
 
 </body>

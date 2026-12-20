@@ -285,7 +285,8 @@
     <button type="submit" id="adminSignIn">Sign In</button>
   </form>
   <p id="adminLoginStatus" role="status" aria-live="polite">Checking sign-in…</p>
-  <p style="font-size:13px;margin-top:14px;">New administrator? <a href="Register.html">Create and verify an account</a>, then request administrator approval.</p>
+  <p style="font-size:14px;margin-top:14px;"><a href="#" id="adminForgotPassword">Set or reset your password</a></p>
+  <p style="font-size:13px;margin-top:12px;">Administrator access is by invitation only. Customer registration is not required.</p>
   <p style="font-size:13px;margin-top:12px;"><a href="index.html">Return to storefront</a></p>
 </section>
 <div id="adminSession" hidden><span>Signed in as <strong id="adminSignedInEmail"></strong></span><button type="button" id="adminSignOut">Sign Out</button></div>
@@ -1705,6 +1706,21 @@ async function checkAdminAccess() {
     console.error(error);
   }
 }
+document.getElementById("adminForgotPassword").addEventListener("click",async event=>{
+  event.preventDefault();
+  const emailInput=document.getElementById("adminEmail");
+  const email=emailInput.value.trim();
+  if(!email||!emailInput.checkValidity()){adminLoginStatus.textContent="Enter your administrator email first.";emailInput.focus();return;}
+  const link=event.currentTarget;
+  if(link.dataset.sending==="true")return;
+  link.dataset.sending="true";adminLoginStatus.textContent="Requesting password reset…";
+  try{
+    const {error}=await supabaseClient.auth.resetPasswordForEmail(email,{redirectTo:"https://imcollections.github.io/reset-password.html"});
+    if(error)throw error;
+    adminLoginStatus.textContent="If the account exists, a password reset email has been sent. Check your inbox and spam folder, set your password, then return to Product Management.";
+  }catch(error){adminLoginStatus.textContent="Unable to request a password reset. Wait a moment and try again.";}
+  finally{delete link.dataset.sending;}
+});
 document.getElementById("adminLoginForm").addEventListener("submit",async event=>{
   event.preventDefault();
   adminSignIn.disabled = true;

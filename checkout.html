@@ -2013,6 +2013,25 @@ function stripeCartSnapshot(delivery) {
     promoCode:appliedPromoCode,useReferralRewards,
     email:delivery.email,shippingAddress:delivery.shippingAddress,savedPaymentMethodId:selectedSavedCardId});
 }
+async function verifyCheckoutInventory() {
+  const quantities = new Map();
+  for (const item of checkoutCart) {
+    const id = checkoutCatalogId(item);
+    const quantity = Number(item.quantity);
+    if (!Number.isSafeInteger(id) || id <= 0 || !Number.isSafeInteger(quantity) || quantity <= 0)
+      throw Error("Invalid cart item. Return to the storefront and update your cart.");
+    quantities.set(id, (quantities.get(id) || 0) + quantity);
+  }
+  const {data, error} = await supabaseClient.from("products")
+    .select("id,name,quantity").in("id", [...quantities.keys()]);
+  if (error || !Array.isArray(data)) throw Error("Inventory could not be verified. Please try again; no payment was confirmed.");
+  for (const [id, quantity] of quantities) {
+    const product = data.find(p => Number(p.id) === id);
+    const stock = Number(product?.quantity);
+    if (!product || product.quantity == null || !Number.isFinite(stock) || stock < quantity)
+      throw Error((product?.name || "A product") + " is sold or has insufficient stock. Update your cart before payment.");
+  }
+}
 let stripePreparedSnapshot = null;
 const payButton = document.getElementById("paymentButton");
 payButton.textContent = "PREPARE STRIPE TEST PAYMENT";
@@ -2037,6 +2056,7 @@ payButton.addEventListener("click", async () => {
     const shippingMethod=document.querySelector('input[name="shippingMethod"]:checked')?.value||"standard";
     if (shippingMethod !== "standard") throw Error("This Stripe test draft only supports standard shipping until server pricing is verified.");
     if (appliedPromoCode || useReferralRewards) throw Error("Stripe discount and referral settlement has not been verified. Clear rewards/promotions before this test.");
+    await verifyCheckoutInventory();
     if (!stripeAttemptId) {
       checkoutNotice("Calculating destination-based sales tax with Stripe Tax (sandbox)…");
       const {data:{session}}=await supabaseClient.auth.getSession();

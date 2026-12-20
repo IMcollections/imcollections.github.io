@@ -1106,7 +1106,9 @@
       transition: var(--transition);
     }
 
-    .add-button:hover {
+    .add-button:disabled, #modalAdd:disabled { background: #eee; color: #666; border-color: #ddd; cursor: default; opacity: 1; }
+
+    .add-button:hover:not(:disabled) {
       background: var(--black);
       color: white;
     }
@@ -3980,6 +3982,13 @@ loadCategoryImages();
       button.addEventListener("click", () => selectDepartment(button.dataset.department, true))
     );
 
+    function productUnavailable(product) {
+      return product && product.quantity != null && Number.isFinite(Number(product.quantity)) && Number(product.quantity) <= 0;
+    }
+    function productAvailabilityLabel(product) {
+      return Array.isArray(product?.classifications) && product.classifications.some(value => String(value).toLowerCase() === "sold") ? "Sold" : "Out of Stock";
+    }
+
     function productHasVariants(product) {
       return Boolean(product && ((Array.isArray(product.sizes) && product.sizes.length) || (Array.isArray(product.colors) && product.colors.length)));
     }
@@ -4270,13 +4279,13 @@ loadCategoryImages();
                 }
 
               </div>
-              ${product.allow_make_offer === true ? `<button type="button" class="im-offer-label" onclick="openQuickView(${product.id}, true)" aria-label="Open offer form">MAKE AN OFFER</button>` : ''}
+              ${!productUnavailable(product) && product.allow_make_offer === true ? `<button type="button" class="im-offer-label" onclick="openQuickView(${product.id}, true)" aria-label="Open offer form">MAKE AN OFFER</button>` : ''}
 
               <button
                 class="add-button"
-                onclick="${productHasVariants(product) ? `openQuickView(${product.id})` : `addToCart(${product.id})` }"
+                ${productUnavailable(product) ? 'disabled aria-disabled="true"' : ''} onclick="${productHasVariants(product) ? `openQuickView(${product.id})` : `addToCart(${product.id})` }"
               >
-                ${productHasVariants(product) ? "Choose Options" : "Add To Cart"}
+                ${productUnavailable(product) ? productAvailabilityLabel(product) : productHasVariants(product) ? "Choose Options" : "Add To Cart"}
               </button>
 
             </div>
@@ -4616,6 +4625,7 @@ document.getElementById("cartWishlistUndoBtn").addEventListener("click", () => {
         products.find(p => Number(p.id) === Number(productId));
 
       if (!product) return;
+      if (productUnavailable(product)) { showToast("This item is " + productAvailabilityLabel(product).toLowerCase() + "."); return; }
       if (productHasVariants(product) && (!selectedSize && product.sizes?.length || !selectedColor && product.colors?.length)) {
         openQuickView(productId);
         showToast("Choose the available options first.");
@@ -5159,8 +5169,10 @@ localStorage.setItem(
 // Build a swipeable gallery of every product photo (including Supabase uploads).
       renderSwipeGallery(galleryImages, product.name, product.art);
 
-      document.getElementById("modalAdd")
-        .onclick = () => {
+      const modalAdd = document.getElementById("modalAdd");
+      modalAdd.disabled = Boolean(productUnavailable(product));
+      modalAdd.textContent = productUnavailable(product) ? productAvailabilityLabel(product) : "Add to Cart";
+      modalAdd.onclick = () => {
           const size = document.getElementById("modalSizeSelect")?.value || "";
           if (product.sizes?.length && !size) {
             const error = variants.querySelector(".im-size-error");
@@ -5177,7 +5189,7 @@ localStorage.setItem(
       const offerAmount = document.getElementById("modalOfferAmount");
       const offerStatus = document.getElementById("modalOfferStatus");
       const offerSubmit = document.getElementById("modalOfferSubmit");
-      const canOffer = product.allow_make_offer === true && Number(product.quantity) > 0;
+      const canOffer = !productUnavailable(product) && product.allow_make_offer === true && Number(product.quantity) > 0;
       offerButton.hidden = !canOffer;
       offerPanel.hidden = !(showOfferForm && canOffer);
       offerStatus.textContent = "";
@@ -5429,13 +5441,13 @@ localStorage.setItem(
                     $${product.price.toFixed(2)}
                   </span>
                 </div>
-                ${product.allow_make_offer === true ? `<button type="button" class="im-offer-label" onclick="openQuickView(${product.id}, true)" aria-label="Open offer form">MAKE AN OFFER</button>` : ''}
+                ${!productUnavailable(product) && product.allow_make_offer === true ? `<button type="button" class="im-offer-label" onclick="openQuickView(${product.id}, true)" aria-label="Open offer form">MAKE AN OFFER</button>` : ''}
 
                 <button
                   class="add-button"
-                  onclick="${productHasVariants(product) ? `openQuickView(${product.id})` : `addToCart(${product.id})` }"
+                  ${productUnavailable(product) ? 'disabled aria-disabled="true"' : ''} onclick="${productHasVariants(product) ? `openQuickView(${product.id})` : `addToCart(${product.id})` }"
                 >
-                  ${productHasVariants(product) ? "Choose Options" : "Add To Cart"}
+                  ${productUnavailable(product) ? productAvailabilityLabel(product) : productHasVariants(product) ? "Choose Options" : "Add To Cart"}
                 </button>
 
               </div>
@@ -5489,6 +5501,10 @@ localStorage.setItem(
        ======================================================== */
 
     function checkout() {
+  if (cart.some(item => productUnavailable(products.find(p => Number(p.id) === Number(item.id))))) {
+    showToast("An unavailable item is in your cart. Remove it before checkout.");
+    return;
+  }
   if (cart.length === 0) {
     showToast("Your cart is empty.");
     return;

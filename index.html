@@ -3986,7 +3986,10 @@ loadCategoryImages();
       return product && product.quantity != null && Number.isFinite(Number(product.quantity)) && Number(product.quantity) <= 0;
     }
     function productAvailabilityLabel(product) {
-      return Array.isArray(product?.classifications) && product.classifications.some(value => String(value).toLowerCase() === "sold") ? "Sold" : "Out of Stock";
+      const labels = (Array.isArray(product?.classifications) ? product.classifications : []).map(value => String(value).trim().toLowerCase());
+      if (labels.includes("sold")) return "Sold";
+      if (labels.includes("sold out")) return "Sold Out";
+      return "Out of Stock";
     }
 
     function productHasVariants(product) {

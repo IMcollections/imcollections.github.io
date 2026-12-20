@@ -229,18 +229,20 @@
     .product-admin-stock.is-empty { color: #a32222; }
     .product-admin-stock.is-unknown { color: #666; }
     .product-admin-offer { width: fit-content; background: #f9f1de; color: #74521b; border-radius: 5px; padding: 3px 6px; font-size: 11px; font-weight: 700; }
-    .product-admin-actions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr 1fr; gap: 10px; }
+    .product-admin-actions { display: grid; grid-column: 1 / -1; grid-template-columns: 1fr 1fr; gap: 10px; }
     .product-admin-actions button { font: inherit; font-size: 14px; font-weight: 700; min-height: 44px; padding: 10px; cursor: pointer; border: 1px solid transparent; border-radius: 9px; }
     .product-admin-edit { background: #111; color: #fff; }
     .product-admin-sold { background: #fff8e9; border-color: #d9c49a !important; color: #74521b; }
     .product-admin-out { background: #fff5f5; border-color: #ecd0d0 !important; color: #a32222; }
+    .product-admin-soldout { background: #fff8e9; border-color: #d9c49a !important; color: #74521b; }
+    .product-admin-soldout:disabled,
     .product-admin-out:disabled,
     .product-admin-sold:disabled { background: #f0efec; border-color: #e1ded8 !important; color: #666; cursor: default; }
     .product-admin-actions button:focus-visible { outline: 2px solid #b68a36; outline-offset: 3px; }
     @media (min-width: 601px) {
       .product-admin-item { grid-template-columns: 86px minmax(0, 1fr) auto; align-items: center; }
-      .product-admin-actions { grid-column: auto; grid-template-columns: auto; }
-      .product-admin-actions button { min-width: 115px; }
+      .product-admin-actions { grid-column: auto; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .product-admin-actions button { min-width: 94px; }
     }
     @media (max-width: 380px) {
       .manage-products-card { padding: 14px; }
@@ -529,12 +531,12 @@
 <div class="admin-wrap">
   <div class="card manage-products-card">
     <h2>Manage Products</h2>
-    <p class="manage-products-intro">Search, edit or update availability. Sold and out-of-stock items keep their original listings.</p>
+    <p class="manage-products-intro">Search, edit or update availability. Sold, sold-out and out-of-stock items keep their original listings.</p>
     <div class="product-admin-toolbar">
       <label for="manageProductSearch">Search products</label>
       <input type="search" id="manageProductSearch" placeholder="Name, category or department" autocomplete="off">
       <label for="manageProductStatus">Product status</label>
-      <select id="manageProductStatus"><option value="all">All products</option><option value="available">Available</option><option value="sold">Sold</option><option value="out">Out of Stock</option></select>
+      <select id="manageProductStatus"><option value="all">All products</option><option value="available">Available</option><option value="sold">Sold</option><option value="soldout">Sold Out</option><option value="out">Out of Stock</option></select>
       <span class="product-admin-count" id="manageProductCount" aria-live="polite"></span>
     </div>
     <div id="productsList">Loading products...</div>
@@ -799,7 +801,7 @@ async function uploadImage(file) {
    SAVE PRODUCT
 ========================= */
 let editingProductId = null;
-let editingProductSold = false;
+let editingProductStatus = "available";
 saveButton.addEventListener(
   "click",
   async () => {
@@ -954,7 +956,7 @@ if (editingProductId) {
         category: category,
 
         department: document.getElementById("department").value,
-        classifications: [...getAdminClassifications(), ...(editingProductSold && quantity === 0 ? ["Sold"] : [])],
+        classifications: [...getAdminClassifications(), ...(quantity === 0 && editingProductStatus === "sold" ? ["Sold"] : quantity === 0 && editingProductStatus === "soldout" ? ["Sold Out"] : [])],
         item_type: getAdminClassifications()[0] || null,
         color: getAdminColors() || null,
 
@@ -1023,7 +1025,7 @@ const { data, error } = await query;
 
       resetForm();
 editingProductId = null;
-editingProductSold = false;
+editingProductStatus = "available";
 
       await loadProducts();
       await refreshBundleCatalog();
@@ -1137,10 +1139,16 @@ const productsList = document.getElementById("productsList");
 const manageProductSearch = document.getElementById("manageProductSearch");
 const manageProductCount = document.getElementById("manageProductCount");
 const manageProductStatus = document.getElementById("manageProductStatus");
-const soldClassification = "Sold";
-const hasSoldClassification = p => Array.isArray(p.classifications) && p.classifications.some(value => String(value).toLowerCase() === "sold");
-const isManagedProductUnavailable = p => p.quantity != null && Number.isFinite(Number(p.quantity)) && Number(p.quantity) <= 0;
-const isManagedProductSold = p => isManagedProductUnavailable(p) && hasSoldClassification(p);
+const soldMarkers = ["sold", "sold out"];
+function managedProductStatus(product) {
+  if (product.quantity == null || !Number.isFinite(Number(product.quantity))) return "unknown";
+  if (Number(product.quantity) > 0) return "available";
+  const labels = (Array.isArray(product.classifications) ? product.classifications : []).map(value => String(value).trim().toLowerCase());
+  if (labels.includes("sold")) return "sold";
+  if (labels.includes("sold out")) return "soldout";
+  return "out";
+}
+const productStatusLabels = {sold: "Sold", soldout: "Sold Out", out: "Out of Stock", available: "Available", unknown: "Stock not set"};
 let managedProducts = [];
 let managedProductsState = "loading";
 const adminPriceFormat = new Intl.NumberFormat("en-US", { style: "currency", currency: "USD" });
@@ -1157,9 +1165,7 @@ function renderManagedProducts() {
   const visible = managedProducts.filter(product => {
     const fields = [product.name, product.category, product.department, product.size, product.color];
     const status = manageProductStatus.value;
-    if (status === "sold" && !isManagedProductSold(product)) return false;
-    if (status === "out" && !(isManagedProductUnavailable(product) && !isManagedProductSold(product))) return false;
-    if (status === "available" && !(product.quantity != null && Number(product.quantity) > 0)) return false;
+    if (status !== "all" && status !== managedProductStatus(product)) return false;
     return !search || fields.filter(value => value != null).join(" ").toLowerCase().includes(search);
   });
   manageProductCount.textContent = (search || manageProductStatus.value !== "all")
@@ -1212,7 +1218,7 @@ function renderManagedProducts() {
       stock.textContent = "Stock not set";
     } else {
       if (quantity <= 0) stock.classList.add("is-empty");
-      stock.textContent = quantity <= 0 ? (isManagedProductSold(product) ? "Sold" : "Out of Stock") : "In stock: " + quantity;
+      stock.textContent = quantity <= 0 ? productStatusLabels[managedProductStatus(product)] : "In stock: " + quantity;
     }
     details.append(title, price, meta, stock);
     if (product.allow_make_offer) {
@@ -1229,21 +1235,17 @@ function renderManagedProducts() {
     edit.textContent = "Edit";
     edit.setAttribute("aria-label", "Edit " + name);
     edit.addEventListener("click", () => editProduct(product.id));
-    const sold = document.createElement("button");
-    sold.type = "button";
-    sold.className = "product-admin-sold";
-    sold.disabled = isManagedProductSold(product);
-    sold.textContent = sold.disabled ? "Sold" : "Mark Sold";
-    sold.setAttribute("aria-label", (sold.disabled ? "Sold: " : "Mark Sold: ") + name);
-    sold.addEventListener("click", () => markProductAvailability(product, true, sold));
-    const out = document.createElement("button");
-    out.type = "button";
-    out.className = "product-admin-out";
-    out.disabled = isManagedProductUnavailable(product) && !isManagedProductSold(product);
-    out.textContent = "Out of Stock";
-    out.setAttribute("aria-label", "Mark Out of Stock: " + name);
-    out.addEventListener("click", () => markProductAvailability(product, false, out));
-    actions.append(edit, sold, out);
+    actions.append(edit);
+    for (const status of ["sold", "soldout", "out"]) {
+      const statusButton = document.createElement("button");
+      statusButton.type = "button";
+      statusButton.className = "product-admin-" + status;
+      statusButton.disabled = managedProductStatus(product) === status;
+      statusButton.textContent = status === "sold" && !statusButton.disabled ? "Mark Sold" : productStatusLabels[status];
+      statusButton.setAttribute("aria-label", (statusButton.disabled ? "" : "Mark ") + productStatusLabels[status] + ": " + name);
+      statusButton.addEventListener("click", () => markProductAvailability(product, status, statusButton));
+      actions.append(statusButton);
+    }
     row.append(photo, details, actions);
     fragment.append(row);
   }
@@ -1271,10 +1273,9 @@ async function loadProducts() {
   renderManagedProducts();
 }
 
-async function markProductAvailability(product, sold, button) {
-  if (sold ? isManagedProductSold(product) : isManagedProductUnavailable(product) && !isManagedProductSold(product)) return;
-  const status = sold ? "Sold" : "Out of Stock";
-  if (!confirm('Mark "' + (product.name || "this product") + '" as ' + status + '? Remaining stock will be set to zero; the listing will be kept.')) return;
+async function markProductAvailability(product, status, button) {
+  if (!["sold", "soldout", "out"].includes(status) || managedProductStatus(product) === status) return;
+  if (!confirm('Mark "' + (product.name || "this product") + '" as ' + productStatusLabels[status] + '? Remaining stock will be set to zero; the listing will be kept.')) return;
   button.disabled = true;
   try {
     const {data: current, error: readError} = await supabaseClient.from("products")
@@ -1282,14 +1283,14 @@ async function markProductAvailability(product, sold, button) {
     if (readError || !current) throw readError || Error("Could not read product.");
     const existing = Array.isArray(current.classifications) && current.classifications.length
       ? current.classifications : (current.item_type ? [current.item_type] : []);
-    const classifications = existing.filter(value => String(value).toLowerCase() !== "sold");
-    if (sold) classifications.push(soldClassification);
+    const classifications = existing.filter(value => !soldMarkers.includes(String(value).trim().toLowerCase()));
+    if (status === "sold" || status === "soldout") classifications.push(productStatusLabels[status]);
     const { data, error } = await supabaseClient.from("products")
       .update({ quantity: 0, classifications }).eq("id", product.id).select("id,quantity,classifications").single();
-    if (error || !data || Number(data.quantity) !== 0 || hasSoldClassification(data) !== sold) throw error || Error("Update not confirmed.");
+    if (error || !data || Number(data.quantity) !== 0 || managedProductStatus(data) !== status) throw error || Error("Update not confirmed.");
     if (String(editingProductId) === String(product.id)) {
       document.getElementById("quantity").value = "0";
-      editingProductSold = sold;
+      editingProductStatus = status;
     }
     product.quantity = 0;
     product.classifications = data.classifications;
@@ -1315,7 +1316,7 @@ async function editProduct(id) {
     return;
   }
 editingProductId = id;
-  editingProductSold = isManagedProductSold(data);
+  editingProductStatus = managedProductStatus(data);
   document.getElementById("productName").value = data.name || "";
   document.getElementById("price").value = data.price || "";
   document.getElementById("description").value = data.description || "";

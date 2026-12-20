@@ -2279,6 +2279,7 @@ footer { background:#101010; }
       border-radius:4px; background:#fff; color:#111; font-weight:700; font-size:13px; }
     .im-size-option[aria-pressed="true"] { background:#c9962e; border-color:#c9962e; color:#111; }
     .im-size-option:focus-visible { outline:2px solid #111; outline-offset:2px; }
+    .im-size-option:disabled { background:#f4f4f4; color:#888; border-color:#ddd; text-decoration:line-through; cursor:not-allowed; opacity:1; }
     .im-size-error { color:#a52a2a; font-size:12px; min-height:1em; }
   
 /* IM Collections: product image sizing (storefront + Full View only).
@@ -5048,6 +5049,7 @@ localStorage.setItem(
         const select = document.createElement("select");
         select.id = id;
         select.required = true;
+        select.disabled = Boolean(productUnavailable(product));
         for (const value of options) {
           const option = document.createElement("option");
           option.value = String(value);
@@ -5081,6 +5083,8 @@ localStorage.setItem(
           button.type = "button";
           button.className = "im-size-option";
           button.textContent = size;
+          button.disabled = Boolean(productUnavailable(product));
+          if (button.disabled) button.setAttribute("aria-label", size + " — " + productAvailabilityLabel(product));
           button.setAttribute("aria-pressed", "false");
           button.addEventListener("click", () => {
             selected.value = size;

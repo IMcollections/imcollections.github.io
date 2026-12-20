@@ -3801,6 +3801,7 @@ async function loadSupabaseProducts() {
         description:
           product.description || "",
         size_guide: Array.isArray(product.size_guide) ? product.size_guide : [],
+        variant_availability: Array.isArray(product.variant_availability) ? product.variant_availability : [],
         shipping_weight_oz: product.shipping_weight_oz,
         package_length_in: product.package_length_in,
         package_width_in: product.package_width_in,
@@ -3983,8 +3984,10 @@ loadCategoryImages();
       button.addEventListener("click", () => selectDepartment(button.dataset.department, true))
     );
 
+    function variantTracked(product){return Array.isArray(product?.variant_availability)&&product.variant_availability.length>0;}
+    function variantAvailable(product,size,color){return !variantTracked(product)||product.variant_availability.some(v=>v.size===String(size||"")&&v.color===String(color||"")&&v.status==="available");}
     function productUnavailable(product) {
-      return product && product.quantity != null && Number.isFinite(Number(product.quantity)) && Number(product.quantity) <= 0;
+      return Boolean(product && ((product.quantity != null && Number.isFinite(Number(product.quantity)) && Number(product.quantity) <= 0) || (variantTracked(product)&&!product.variant_availability.some(v=>v.status==="available"))));
     }
     function productAvailabilityLabel(product) {
       const labels = (Array.isArray(product?.classifications) ? product.classifications : []).map(value => String(value).trim().toLowerCase());
@@ -4636,6 +4639,7 @@ document.getElementById("cartWishlistUndoBtn").addEventListener("click", () => {
         return;
       }
 
+      if(!variantAvailable(product,selectedSize,selectedColor)){showToast("This size/color is unavailable. Choose another option.");return;}
       const existing = cart.find(item =>
         Number(item.id) === Number(productId) &&
         String(item.size || "") === String(selectedSize || "") &&
@@ -5050,11 +5054,13 @@ localStorage.setItem(
         select.id = id;
         select.required = true;
         select.disabled = Boolean(productUnavailable(product));
+        if(variantTracked(product)&&id==="modalColorSelect"&&options.length>1){const placeholder=document.createElement("option");placeholder.value="";placeholder.textContent="Select Color";placeholder.disabled=true;placeholder.selected=true;select.append(placeholder);}
         for (const value of options) {
           const option = document.createElement("option");
           option.value = String(value);
           option.textContent = String(value);
-          option.selected = String(value) === String(selectedValue || "");
+          option.selected = variantTracked(product)&&id==="modalColorSelect" ? options.length===1 : String(value) === String(selectedValue || "");
+          if(variantTracked(product)&&id==="modalColorSelect"){option.disabled=!product.variant_availability.some(v=>v.color===String(value)&&v.status==="available");if(option.disabled)option.textContent=String(value)+" — Unavailable";}
           select.append(option);
         }
         wrap.append(select);
@@ -5083,6 +5089,7 @@ localStorage.setItem(
           button.type = "button";
           button.className = "im-size-option";
           button.textContent = size;
+          button.dataset.size=String(size);
           button.disabled = Boolean(productUnavailable(product));
           if (button.disabled) button.setAttribute("aria-label", size + " — " + productAvailabilityLabel(product));
           button.setAttribute("aria-pressed", "false");
@@ -5127,6 +5134,21 @@ localStorage.setItem(
         variants.append(sizeField);
       }
       addVariantSelect("Color", "modalColorSelect", product.colors, product.color);
+      function refreshVariantChoices(){
+        if(!variantTracked(product))return;
+        const color=variants.querySelector("#modalColorSelect")?.value||"";
+        const selected=variants.querySelector("#modalSizeSelect");
+        variants.querySelectorAll(".im-size-option").forEach(button=>{
+          const matching=product.variant_availability.filter(v=>v.size===button.dataset.size&&(!color||v.color===color));
+          const available=matching.some(v=>v.status==="available");
+          button.disabled=!available;
+          const status=matching.length&&matching.every(v=>v.status==="sold")?"Sold":matching.length&&matching.every(v=>["sold","soldout"].includes(v.status))?"Sold Out":"Out of Stock";
+          button.setAttribute("aria-label",button.dataset.size+(available?"":" — "+status));button.title=available?"":status;
+          if(!available&&selected?.value===button.dataset.size){selected.value="";button.setAttribute("aria-pressed","false");}
+        });
+      }
+      variants.querySelector("#modalColorSelect")?.addEventListener("change",refreshVariantChoices);
+      refreshVariantChoices();
 
       document.getElementById("modalCategory")
         .textContent =
@@ -5186,7 +5208,10 @@ localStorage.setItem(
             if (error) error.textContent = "Please choose an available size.";
             return;
           }
-          const color = document.getElementById("modalColorSelect")?.value || product.color || "";
+          const colorField=document.getElementById("modalColorSelect");
+          const color=colorField?colorField.value:(product.color||"");
+          if(product.colors?.length&&!color){showToast("Please choose a color.");return;}
+          if(!variantAvailable(product,size,color)){showToast("This size/color is unavailable.");return;}
           addToCart(product.id, size, color);
           closeModal();
         };

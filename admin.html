@@ -257,6 +257,19 @@
     #adminSession { max-width:760px; margin:0 auto 16px; display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; font-size:14px; }
     #adminSignedInEmail { overflow-wrap:anywhere; }
     #adminSession button { width:auto; padding:10px 16px; }
+    #variantDialog { width:min(680px,calc(100% - 24px)); max-height:90vh; border:1px solid #ddd; border-radius:14px; margin:auto; padding:20px; overflow:auto; color:#111; }
+    #variantDialog::backdrop { background:rgba(0,0,0,.55); }
+    #variantDialog h2 { margin-bottom:8px; }
+    #variantDialog p { font-size:14px; line-height:1.5; margin:8px 0; }
+    #variantRows { display:grid; gap:12px; margin:16px 0; }
+    .variant-row { border:1px solid #ddd; border-radius:10px; padding:12px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+    .variant-row label { font-size:12px; font-weight:700; display:grid; gap:4px; }
+    .variant-row input,.variant-row select { width:100%; min-width:0; }
+    .variant-row button { grid-column:1/-1; width:auto; margin:0; padding:8px; background:#f3f3f3; color:#333; border:1px solid #ddd; }
+    .variant-dialog-actions { display:grid; gap:10px; grid-template-columns:1fr 1fr; }
+    #variantMessage { color:#9b2525; min-height:20px; }
+    .product-admin-variants { background:#fff; color:#111; border-color:#b68a36!important; }
+    #variantEditNote { font-size:13px; margin-top:8px; color:#765a22; }
   </style>
 </head>
 
@@ -564,6 +577,17 @@
       <span class="product-admin-count" id="manageProductCount" aria-live="polite"></span>
     </div>
     <div id="productsList">Loading products...</div>
+    <dialog id="variantDialog" aria-labelledby="variantTitle">
+      <h2 id="variantTitle">Size &amp; Color Inventory</h2>
+      <p id="variantProductName"></p>
+      <p>Enter one row for each size and color combination. Quantities are for administrators only.</p>
+      <p id="variantLegacyNote" hidden>Allocate the existing stock to the correct sizes and colors before saving. No quantities are assumed for multiple combinations.</p>
+      <div id="variantRows"></div>
+      <button type="button" id="variantAddRow">+ Add size/color</button>
+      <p id="variantTotal"></p>
+      <p id="variantMessage" role="status" aria-live="polite"></p>
+      <div class="variant-dialog-actions"><button type="button" id="variantCancel">Cancel</button><button type="button" id="variantSave">Save Inventory</button></div>
+    </dialog>
   </div>
 </div>
 </main>
@@ -660,7 +684,7 @@ function renderAdminSizes() {
   all.forEach(size => {
     const label = document.createElement("label");
     const box = document.createElement("input");
-    box.type = "checkbox"; box.value = size; box.checked = selected.includes(size);
+    box.type = "checkbox"; box.value = size; box.checked = selected.includes(size); box.disabled = Boolean(document.getElementById("size").disabled);
     box.addEventListener("change", () => {
       const current = splitAdminSizes(field.value);
       field.value = box.checked
@@ -828,6 +852,7 @@ async function uploadImage(file) {
 ========================= */
 let editingProductId = null;
 let editingProductStatus = "available";
+let editingVariantTracked = false;
 saveButton.addEventListener(
   "click",
   async () => {
@@ -1014,6 +1039,12 @@ if (editingProductId) {
       };
 
 
+     if (editingVariantTracked) {
+       delete productData.quantity; delete productData.size; delete productData.color;
+       const latest = await supabaseClient.from("products").select("classifications").eq("id",editingProductId).single();
+       if(latest.error) throw latest.error;
+       productData.classifications = [...getAdminClassifications(), ...(latest.data.classifications||[]).filter(v=>soldMarkers.includes(String(v).toLowerCase()))];
+     }
      let query;
 
 if (editingProductId) {
@@ -1088,6 +1119,7 @@ editingProductStatus = "available";
 ========================= */
 
 function resetForm() {
+  editingVariantTracked=false; setVariantEditFields(false);
 
   document
     .getElementById("productName")
@@ -1262,7 +1294,18 @@ function renderManagedProducts() {
     edit.setAttribute("aria-label", "Edit " + name);
     edit.addEventListener("click", () => editProduct(product.id));
     actions.append(edit);
-    for (const status of ["sold", "soldout", "out"]) {
+    const variantButton=document.createElement("button");
+    variantButton.type="button"; variantButton.className="product-admin-variants";
+    variantButton.textContent="Size/Color Stock";
+    variantButton.addEventListener("click",()=>openVariantInventory(product));
+    actions.append(variantButton);
+    if (Array.isArray(product.variant_availability)&&product.variant_availability.length) {
+      const summary=document.createElement("div"); summary.className="product-admin-meta";
+      const options=product.variant_availability;
+      summary.textContent=options.length+" size/color options · "+options.filter(v=>v.status==="available").length+" available";
+      details.append(summary);
+    }
+    if (!product.variant_availability?.length) for (const status of ["sold", "soldout", "out"]) {
       const statusButton = document.createElement("button");
       statusButton.type = "button";
       statusButton.className = "product-admin-" + status;
@@ -1343,6 +1386,7 @@ async function editProduct(id) {
   }
 editingProductId = id;
   editingProductStatus = managedProductStatus(data);
+  editingVariantTracked=Boolean(data.variant_availability?.length);
   document.getElementById("productName").value = data.name || "";
   document.getElementById("price").value = data.price || "";
   document.getElementById("description").value = data.description || "";
@@ -1357,6 +1401,7 @@ setSizeGuide(data.size_guide);
 renderAdminSizes();
 document.getElementById("condition").value = data.condition || "";
  document.getElementById("quantity").value = data.quantity ?? 1;
+ setVariantEditFields(editingVariantTracked);
  [
    ["shippingWeightOz", "shipping_weight_oz"],
    ["packageLengthIn", "package_length_in"],
@@ -1542,6 +1587,83 @@ document.getElementById('createBundle').addEventListener('click', async () => {
   } catch (error) { bundleStatus('Could not create bundle: '+error.message,true); }
   finally { button.disabled=false; button.textContent='Create Bundle Listing'; }
 });
+
+
+function setVariantEditFields(locked) {
+  for(const id of ["quantity","size","customProductColors"]) document.getElementById(id).disabled=locked;
+  document.querySelectorAll('#adminSizeOptions input,input[name="clothingColor"]').forEach(el=>{el.disabled=locked});
+  let note=document.getElementById("variantEditNote");
+  if(!note){note=document.createElement("p");note.id="variantEditNote";document.getElementById("quantity").after(note);}
+  note.hidden=!locked;note.textContent="Use Size/Color Stock for inventory changes.";
+}
+const variantDialog=document.getElementById("variantDialog");
+const variantRows=document.getElementById("variantRows");
+const variantMessage=document.getElementById("variantMessage");
+let variantContext=null;
+const variantStatusNames={available:"Available",sold:"Sold",soldout:"Sold Out",out:"Out of Stock"};
+function updateVariantTotal(){
+  const total=[...variantRows.querySelectorAll('[data-variant="quantity"]')].reduce((sum,input)=>sum+(Number(input.value)||0),0);
+  document.getElementById("variantTotal").textContent="Total inventory: "+total;
+}
+function addVariantInventoryRow(v={}){
+  const row=document.createElement("div"); row.className="variant-row";
+  function field(label,key,type,value){
+    const wrap=document.createElement("label");wrap.textContent=label;
+    const input=document.createElement(type==="select"?"select":"input");input.dataset.variant=key;
+    if(type==="select"){for(const [value,text] of Object.entries(variantStatusNames)){const opt=document.createElement("option");opt.value=value;opt.textContent=text;input.append(opt);}}
+    else {input.type=type;if(type==="number"){input.min="0";input.max="1000000";input.step="1";}else input.maxLength=40;}
+    input.value=value;wrap.append(input);row.append(wrap);return input;
+  }
+  field("Size (optional)","size","text",v.size||"");
+  field("Color (optional)","color","text",v.color||"");
+  const qty=field("Quantity","quantity","number",v.quantity??0);
+  const status=field("Status","status","select",v.status||"out");
+  qty.addEventListener("input",()=>{if(Number(qty.value)>0)status.value="available";else if(status.value==="available")status.value="out";updateVariantTotal();});
+  status.addEventListener("change",()=>{if(status.value!=="available")qty.value="0";updateVariantTotal();});
+  const remove=document.createElement("button");remove.type="button";remove.textContent="Remove row";remove.addEventListener("click",()=>{row.remove();updateVariantTotal();});row.append(remove);variantRows.append(row);updateVariantTotal();
+}
+async function openVariantInventory(product){
+  if(!activeAdminId)return;
+  variantContext=null; variantRows.replaceChildren(); variantMessage.textContent="Loading inventory…";
+  document.getElementById("variantProductName").textContent=product.name||"Product";
+  document.getElementById("variantLegacyNote").hidden=true;
+  document.getElementById("variantSave").disabled=true;
+  document.getElementById("variantAddRow").disabled=true;
+  variantDialog.showModal();
+  try{
+    const {data,error}=await supabaseClient.rpc("im_get_product_variants",{p_product_id:product.id});
+    if(error||!data)throw error||Error("Unable to load inventory");
+    if(!variantDialog.open)return;
+    variantContext={id:product.id,revision:data.revision,quantity:Number(data.quantity)};
+    if(data.variants.length)data.variants.forEach(addVariantInventoryRow);
+    else{
+      document.getElementById("variantLegacyNote").hidden=false;
+      const sizes=splitAdminSizes(product.size),colors=splitAdminSizes(product.color);
+      const combos=(sizes.length?sizes:[""]).flatMap(size=>(colors.length?colors:[""]).map(color=>({size,color})));
+      const single=combos.length===1;
+      if(combos.length>150)throw Error("Too many combinations. Reduce the size/color options.");
+      combos.forEach(v=>addVariantInventoryRow({...v,quantity:single?Number(data.quantity):0,status:single&&Number(data.quantity)>0?"available":single&&["sold","soldout","out"].includes(managedProductStatus(product))?managedProductStatus(product):"out"}));
+    }
+    variantMessage.textContent="";document.getElementById("variantSave").disabled=false;document.getElementById("variantAddRow").disabled=false;
+  }catch(e){variantMessage.textContent=e.message||"Unable to load inventory.";}
+}
+document.getElementById("variantAddRow").onclick=()=>addVariantInventoryRow();
+document.getElementById("variantCancel").onclick=()=>variantDialog.close();
+document.getElementById("variantSave").onclick=async()=>{
+ if(!activeAdminId||!variantContext)return;
+ const variants=[...variantRows.children].map(row=>{const val=k=>row.querySelector('[data-variant="'+k+'"]').value;return {size:val("size").trim(),color:val("color").trim(),quantity:val("quantity")===""?NaN:Number(val("quantity")),status:val("status")};});
+ if(!variants.length||variants.length>150||variants.some(v=>!Number.isSafeInteger(v.quantity)||v.quantity<0||v.quantity>1000000||(!v.size&&!v.color)||((v.quantity>0)!==(v.status==="available")))){variantMessage.textContent="Enter a size or color, a valid quantity and matching status for each row.";return;}
+ const total=variants.reduce((sum,v)=>sum+v.quantity,0);
+ if(total!==variantContext.quantity&&!confirm("Change total inventory from "+variantContext.quantity+" to "+total+"?"))return;
+ const button=document.getElementById("variantSave");button.disabled=true;variantMessage.textContent="Saving inventory…";
+ try{
+ const {data,error}=await supabaseClient.rpc("im_set_product_variants",{p_product_id:variantContext.id,p_revision:variantContext.revision,p_variants:variants});
+ if(error||!data)throw error||Error("Inventory save not confirmed.");
+ const id=variantContext.id;variantDialog.close();
+ await Promise.all([loadProducts(),refreshBundleCatalog()]);
+ if(String(editingProductId)===String(id)) await editProduct(id);
+ }catch(e){variantMessage.textContent=e.message||"Unable to save inventory. Reopen and retry.";}finally{button.disabled=false;}
+};
 
 /* Product administrator authorization. The database enforces the same membership check. */
 const adminLogin = document.getElementById("adminLogin");

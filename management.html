@@ -42,6 +42,7 @@ html,body{max-width:100%;overflow-x:hidden}
  td::before{display:block;margin-bottom:5px}
  td .actions{justify-content:flex-start}
 }
+.stock-details{min-width:0;display:flex;flex-direction:column;gap:5px}.stock-details .pill{align-self:flex-start}.stock-item{line-height:1.4}.stock-muted{font-size:12px;color:var(--muted)}.stock-count{font-weight:700;font-variant-numeric:tabular-nums}.variant-list{display:flex;flex-wrap:wrap;gap:5px;max-width:340px}.variant-list .pill{white-space:normal;text-align:left}.stock-details .pill.good{color:var(--green)}.stock-details .pill.warn{color:#855b00}@media(max-width:850px){.stock-details{align-items:flex-end;text-align:right}.stock-details .pill{align-self:flex-end}.variant-list{justify-content:flex-end}.stock-item{overflow-wrap:anywhere}}@media(max-width:390px){.stock-details{align-items:flex-start;text-align:left}.stock-details .pill{align-self:flex-start}.variant-list{justify-content:flex-start}}
 </style>
 </head>
 <body>
@@ -60,6 +61,7 @@ html,body{max-width:100%;overflow-x:hidden}
 <nav class="sidebar" aria-label="Management sections">
 <button class="navbtn active" data-section="overview"><span class="ico">▦</span>Overview</button>
 <button class="navbtn" data-section="orders"><span class="ico">▣</span>Orders & Shipping</button>
+<button class="navbtn" data-section="inventory"><span class="ico">▤</span>Inventory Management</button>
 <button class="navbtn" data-section="offers"><span class="ico">◇</span>Make an Offer</button>
 <button class="navbtn" data-section="returns"><span class="ico">↩</span>Returns & Refunds</button>
 <button class="navbtn" data-section="rewards"><span class="ico">★</span>Collectors Reward</button>
@@ -89,7 +91,7 @@ if (!window.supabase || typeof window.supabase.createClient !== 'function') {
 }
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentSection='overview', cachedOrders=[], cachedOffers=[], cachedReturns=[];
-const titles={overview:['Management Overview','A quick view of orders, offers, returns, and operational checks.'],orders:['Orders & Shipping','Review order records and update shipment details only when authorized.'],offers:['Make an Offer','Review pending offers and send accept, decline, or counter decisions.'],returns:['Returns & Refunds','Review return requests. Record refund details only after the provider confirms the refund.'],rewards:['Collectors Reward','Review member points and tiers. Adjustments require secure server-side controls and a recorded reason.'],referrals:['Referrals','Review referral records and earned credits.'],customers:['Customers','Look up customer profiles and purchase history using restricted admin functions.'],promotions:['Discounts & Promotions','Monitor promotion usage and eligibility. Promotion creation remains in Website Admin.'],payments:['Payment Checks','Review Stripe transactions and historical payment records. Verify settlement and refunds directly with the applicable provider.'],reports:['Reports & Analytics','Summary based on records your administrator role is allowed to read.'],activity:['Activity Log','Administrative decisions should be recorded server-side for accountability.'],support:['Support & Disputes','A central workspace for customer issues, missing packages, damaged items, and payment disputes.']};
+const titles={overview:['Management Overview','A quick view of orders, offers, returns, and operational checks.'],orders:['Orders & Shipping','Review order records and update shipment details only when authorized.'],inventory:['Inventory Management','Monitor product stock, variant availability and Stripe stock movements.'],offers:['Make an Offer','Review pending offers and send accept, decline, or counter decisions.'],returns:['Returns & Refunds','Review return requests. Record refund details only after the provider confirms the refund.'],rewards:['Collectors Reward','Review member points and tiers. Adjustments require secure server-side controls and a recorded reason.'],referrals:['Referrals','Review referral records and earned credits.'],customers:['Customers','Look up customer profiles and purchase history using restricted admin functions.'],promotions:['Discounts & Promotions','Monitor promotion usage and eligibility. Promotion creation remains in Website Admin.'],payments:['Payment Checks','Review Stripe transactions and historical payment records. Verify settlement and refunds directly with the applicable provider.'],reports:['Reports & Analytics','Summary based on records your administrator role is allowed to read.'],activity:['Activity Log','Administrative decisions should be recorded server-side for accountability.'],support:['Support & Disputes','A central workspace for customer issues, missing packages, damaged items, and payment disputes.']};
 function safe(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function money(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v)||0)}
 function pill(s){let t=String(s||'unknown');let cls=['completed','approved','received','refunded','accepted','delivered','shipped'].includes(t.toLowerCase())?'good':['pending','requested','processing','countered'].includes(t.toLowerCase())?'warn':['cancelled','declined','failed','expired'].includes(t.toLowerCase())?'bad':'';return `<span class="pill ${cls}">${safe(t)}</span>`}
@@ -145,6 +147,59 @@ function panel(title,body){return `<div class="panel"><h3>${title}</h3>${body}</
 function table(headers,rows){const labelled=(rows||'').replace(/<tr(?:\s[^>]*)?>[\s\S]*?<\/tr>/g,row=>{let i=0;return row.replace(/<td(?=[\s>])/g,()=>`<td data-label="${safe(headers[i++]||'Detail')}"`)});return `<div class="tablewrap"><table><thead><tr>${headers.map(h=>`<th>${h}</th>`).join('')}</tr></thead><tbody>${labelled}</tbody></table></div>`}
 function empty(msg){return `<div class="empty">${safe(msg)}</div>`}
 async function loadReturns(){const {data,error}=await sb.rpc('im_return_admin_list');if(error)throw error;return Array.isArray(data)?data:[]}
+
+async function readInventoryRows(tableName,columns,sortFields){
+ const result=[];const pageSize=500;
+ for(let offset=0;;offset+=pageSize){
+   let query=sb.from(tableName).select(columns);
+   for(const field of sortFields) query=query.order(field,{ascending:true});
+   const {data,error}=await query.range(offset,offset+pageSize-1);
+   if(error)throw error;
+   result.push(...(data||[]));if(!data||data.length<pageSize)return result;
+ }
+}
+async function loadInventoryLedger(){
+ const [attempts,stock]=await Promise.all([
+   readInventoryRows('im_stripe_attempts','id,order_id',['id']),
+   readInventoryRows('im_stripe_stock_reservations','attempt_id,product_id,quantity,status,created_at,updated_at',['attempt_id','product_id'])
+ ]);
+ const orderByAttempt=new Map(attempts.map(a=>[a.id,a.order_id]));
+ const stockByOrder=new Map();
+ for(const row of stock){const orderId=orderByAttempt.get(row.attempt_id);if(orderId){if(!stockByOrder.has(orderId))stockByOrder.set(orderId,[]);stockByOrder.get(orderId).push(row);}}
+ return {stock,orderByAttempt,stockByOrder};
+}
+function stockPill(text,kind=''){return '<span class="pill '+kind+'">'+safe(text)+'</span>'}
+function orderPaymentLabel(order,refund,readable=true){
+ if(refund?.state==='completed')return 'Refund Submitted';
+ if(refund?.state==='pending')return 'Refund Pending';
+ if(refund?.state==='failed')return 'Refund Needs Review';
+ if(order.status==='cancelled')return readable?'Cancelled — refund not confirmed':'Cancelled — refund status unavailable';
+ return order.paid_at&&order.payment_id?'Payment Confirmed':'Payment Not Confirmed';
+}
+function orderStockDetails(order,ledger,products){
+ const items=Array.isArray(order.items)?order.items:[];
+ const itemRows=items.map(item=>'<div class="stock-item">'+safe(item.name||'Item')+' · '+safe([item.size,item.color].filter(Boolean).join(' / ')||'Standard')+' × '+safe(item.quantity??item.qty??'—')+'</div>').join('');
+ let label='No Stripe stock record',kind='';
+ const rows=ledger?.stockByOrder.get(order.id)||[];
+ const sum=rows.reduce((n,r)=>n+Number(r.quantity||0),0);
+ if(!ledger){label='Inventory unavailable';kind='warn';}
+ else if(rows.length){
+   if(order.status==='cancelled'&&rows.every(r=>r.status==='released')){label=sum+' '+(sum===1?'item':'items')+' restored';kind='good';}
+   else if(rows.every(r=>r.status==='committed')){label=sum+' '+(sum===1?'item':'items')+' deducted';kind='good';}
+   else if(rows.every(r=>r.status==='reserved')){label=sum+' reserved';kind='warn';}
+   else if(rows.every(r=>r.status==='released')){label=sum+' released';}
+   else {label='Mixed stock status — review';kind='warn';}
+ }
+ const stockRows=rows.map(r=>'<div class="stock-muted">'+safe(products?.get(String(r.product_id))?.name||'Product #'+r.product_id)+' · '+safe(r.status)+' × '+safe(r.quantity)+'</div>').join('');
+ return '<div class="stock-details">'+stockPill(label,kind)+itemRows+stockRows+'</div>';
+}
+function variantLabel(status){return ({available:'Available',sold:'Sold',out_of_stock:'Out of Stock','out-of-stock':'Out of Stock','out of stock':'Out of Stock','sold_out':'Sold','sold-out':'Sold'})[String(status||'').toLowerCase()]||String(status||'Unknown');}
+function variantsMarkup(product){
+ const variants=Array.isArray(product.variant_availability)?product.variant_availability:[];
+ if(!variants.length)return safe([product.size,product.color].filter(Boolean).join(' / ')||'Standard');
+ return '<div class="variant-list">'+variants.map(v=>{const label=variantLabel(v.status);return stockPill([v.size,v.color,label].filter(Boolean).join(' · '),label==='Available'?'good':label==='Sold'?'bad':'warn')}).join('')+'</div>';
+}
+
 async function renderSection(name){
  currentSection=name;const t=titles[name]||titles.overview;$('sectionTitle').innerHTML=`<h2>${safe(t[0])}</h2><p class="sub">${safe(t[1])}</p>`;const body=$('sectionBody');body.innerHTML=panel('Loading','Please wait…');
  try{
@@ -173,18 +228,47 @@ async function renderSection(name){
   $('overviewPeriod').onchange = drawOverview;
   drawOverview();
  }else if(name==='orders'){
-  const {data,error}=await sb.from('orders').select('id,order_number,customer_email,status,total,created_at,carrier,tracking_number,fulfillment_status,payment_provider,payment_method,paid_at,payment_id').order('created_at',{ascending:false}).limit(300);if(error)throw error;cachedOrders=data||[];
-  body.innerHTML=panel('Orders',`<div class="toolbar"><input id="orderSearch" placeholder="Search order number or customer email"><select id="orderFilter"><option value="">All statuses</option><option>pending</option><option>completed</option><option>cancelled</option></select></div><div id="orderTable"></div><p id="trackingMessage" class="status" role="status"></p><p class="small">Saving tracking does not confirm USPS acceptance or send a shipping notification.</p>`);
+  const [orderResult,ledgerResult,productResult,refundResult,rewardResult]=await Promise.all([
+    sb.from('orders').select('id,order_number,customer_email,status,total,created_at,carrier,tracking_number,fulfillment_status,payment_provider,payment_method,paid_at,payment_id,items').order('created_at',{ascending:false}).limit(300),
+    loadInventoryLedger().then(data=>({data})).catch(error=>({error})),
+    readInventoryRows('products','id,name',['id']).then(data=>({data})).catch(error=>({error})),
+    readInventoryRows('im_order_cancellations','order_id,state,amount_cents,benefits_adjusted_at',['order_id']).then(data=>({data})).catch(error=>({error})),
+    readInventoryRows('im_order_reward_earnings','order_id,points',['order_id']).then(data=>({data})).catch(error=>({error}))
+  ]);
+  if(currentSection!==name)return;if(orderResult.error)throw orderResult.error;cachedOrders=orderResult.data||[];
+  const productNames=new Map((productResult.data||[]).map(p=>[String(p.id),p]));
+  const refundMap=new Map((refundResult.data||[]).map(r=>[r.order_id,r]));
+  const rewardMap=new Map((rewardResult.data||[]).map(r=>[r.order_id,r]));
+  body.innerHTML=panel('Orders',`<div class="toolbar"><input id="orderSearch" placeholder="Search order number or customer email"><select id="orderFilter"><option value="">All statuses</option><option>pending</option><option>completed</option><option>cancelled</option></select><button class="secondary" id="refreshOrders">Refresh orders</button></div><div id="orderTable"></div><p id="trackingMessage" class="status" role="status"></p><p class="small">Saving tracking does not confirm USPS acceptance or send a shipping notification.</p>`);
   const fulfillmentLabels={unfulfilled:'Awaiting Processing',processing:'Processing',label_created:'Tracking Added',shipped:'Shipped',delivered:'Delivered'};
   const draw=()=>{let q=$('orderSearch').value.toLowerCase(),f=$('orderFilter').value;let rows=cachedOrders.filter(x=>(!f||x.status===f)&&(`${x.order_number} ${x.customer_email}`.toLowerCase().includes(q))).map(x=>{
     const state=x.fulfillment_status||'unfulfilled';
+    const refund=refundMap.get(x.id),reward=rewardMap.get(x.id);
+    const rewardLabel=rewardResult.error||refundResult.error?'Unavailable':refund?.benefits_adjusted_at&&reward?reward.points+' points reversal recorded':refund?.benefits_adjusted_at?'No earned points recorded':reward?reward.points+' points earned':'—';
     const paymentConfirmed=!!x.paid_at && !!x.payment_id;
     const actions=x.status==='cancelled'?'Cancelled — Do Not Fulfill':!paymentConfirmed?'Awaiting confirmed payment':`<div class="actions"><input aria-label="USPS tracking number for order ${safe(x.order_number)}" data-tracking-input="${safe(x.id)}" value="${safe(x.tracking_number||'')}" placeholder="USPS tracking number" maxlength="40"><button type="button" data-fulfillment-action="save_tracking" data-order-id="${safe(x.id)}" ${['shipped','delivered'].includes(state)?'disabled':''}>Save Tracking</button>${state==='unfulfilled'? `<button class="secondary" data-fulfillment-action="start_processing" data-order-id="${safe(x.id)}">Start Processing</button>`:''}${state==='label_created'?`<button data-fulfillment-action="confirm_acceptance" data-order-id="${safe(x.id)}">Confirm USPS Acceptance</button>`:''}${state==='shipped'?`<button class="secondary" data-fulfillment-action="mark_delivered" data-order-id="${safe(x.id)}">Mark Delivered</button>`:''}</div>`;
-    return `<tr><td>${safe(x.order_number)}</td><td>${safe(x.customer_email)}</td><td>${safe(new Date(x.created_at).toLocaleDateString())}</td><td>${pill(x.status)}</td><td>${money(x.total)}</td><td>${safe(x.status==='cancelled'?'Cancelled':paymentConfirmed?'Payment Confirmed':'Payment Not Confirmed')}</td><td>${safe(x.status==='cancelled'?'Cancelled — Do Not Fulfill':fulfillmentLabels[state]||state)}<br>${safe(x.carrier||'—')}<br>${safe(x.tracking_number||'—')}</td><td>${actions}</td></tr>`;
-  }).join('');$('orderTable').innerHTML=table(['Order','Customer','Date','Order Status','Total','Payment Status','Fulfillment / Shipment','Fulfillment Actions'],rows||'')||empty('No matching orders')};
-  $('orderSearch').oninput=draw;$('orderFilter').onchange=draw;draw();
+    return `<tr><td>${safe(x.order_number)}</td><td>${safe(x.customer_email)}</td><td>${safe(new Date(x.created_at).toLocaleDateString())}</td><td>${pill(x.status)}</td><td>${money(x.total)}</td><td>${safe(orderPaymentLabel(x,refund,!refundResult.error))}${refund?.amount_cents!=null?'<div class="stock-muted">'+money(refund.amount_cents/100)+'</div>':''}</td><td>${orderStockDetails(x,ledgerResult.data,productNames)}</td><td>${safe(rewardLabel)}</td><td>${safe(x.status==='cancelled'?'Cancelled — Do Not Fulfill':fulfillmentLabels[state]||state)}${x.carrier&&x.status!=='cancelled'?'<br>'+safe(x.carrier):''}${x.tracking_number&&x.status!=='cancelled'?'<br>'+safe(x.tracking_number):''}</td><td>${actions}</td></tr>`;
+  }).join('');$('orderTable').innerHTML=table(['Order','Customer','Date','Order Status','Total','Payment Status','Inventory Status & Items','Rewards','Fulfillment / Shipment','Fulfillment Actions'],rows||'')||empty('No matching orders')};
+  $('orderSearch').oninput=draw;$('orderFilter').onchange=draw;$('refreshOrders').onclick=()=>renderSection('orders');draw();
   $('orderTable').onclick=async ev=>{const btn=ev.target.closest('button[data-fulfillment-action]');if(!btn)return;const action=btn.dataset.fulfillmentAction,orderId=btn.dataset.orderId;const input=Array.from($('orderTable').querySelectorAll('input[data-tracking-input]')).find(x=>x.dataset.trackingInput===orderId);const trackingNumber=input?.value.trim()||'';const msg=$('trackingMessage');if(action==='save_tracking'&&!/^[A-Za-z0-9]{8,40}$/.test(trackingNumber)){msg.className='status error';msg.textContent='Enter a tracking number of 8–40 letters or digits.';return;}if(action==='confirm_acceptance'&&!confirm('Confirm only if USPS has actually accepted this package. Have you verified USPS acceptance?'))return;if(action==='mark_delivered'&&!confirm('Have you verified delivery with USPS?'))return;btn.disabled=true;msg.className='status';msg.textContent='Updating fulfillment…';try{const {data:{session},error:sessionError}=await sb.auth.getSession();if(sessionError||!session?.access_token)throw new Error('Please sign in again.');const {data,error}=await sb.functions.invoke('im-admin-save-tracking',{body:{orderId,trackingNumber,action,acceptanceVerified:action==='confirm_acceptance'},headers:{Authorization:`Bearer ${session.access_token}`}});if(error||!data?.saved)throw new Error(data?.error||error?.message||'Could not update fulfillment.');const order=cachedOrders.find(x=>x.id===orderId);if(order){order.fulfillment_status=data.fulfillment_status;order.tracking_number=data.tracking_number;if(action==='save_tracking')order.carrier='USPS';}msg.className='status success';msg.textContent='Fulfillment updated: '+(fulfillmentLabels[data.fulfillment_status]||data.fulfillment_status)+'. No shipment email has been sent.';draw();}catch(err){msg.className='status error';msg.textContent=err.message||'Could not update fulfillment.';draw();}};
 
+
+ }else if(name==='inventory'){
+  const [products,ledger,orders]=await Promise.all([
+   readInventoryRows('products','id,name,quantity,size,color,variant_availability',['id']),
+   loadInventoryLedger(),
+   readInventoryRows('orders','id,order_number,status',['id'])
+  ]);
+  if(currentSection!==name)return;
+  const byProduct=new Map(products.map(p=>[String(p.id),p]));
+  const byOrder=new Map(orders.map(o=>[o.id,o]));
+  const reserved=new Map();for(const r of ledger.stock){if(r.status==='reserved')reserved.set(String(r.product_id),(reserved.get(String(r.product_id))||0)+Number(r.quantity||0));}
+  const records=products.map(p=>{const onHand=Number(p.quantity||0),held=reserved.get(String(p.id))||0,available=Math.max(0,onHand-held),variants=Array.isArray(p.variant_availability)?p.variant_availability:[],allSold=variants.length>0&&variants.every(v=>variantLabel(v.status)==='Sold'),allUnavailable=variants.length>0&&variants.every(v=>variantLabel(v.status)!=='Available');const status=allSold?'Sold':available===0?'Out of Stock':allUnavailable?'No available variants':'Available';return {p,onHand,held,available,status};});
+  const stockMetric=(label,value)=>'<div class="metric"><span>'+safe(label)+'</span><strong>'+safe(value)+'</strong></div>';
+  body.innerHTML='<div class="metrics">'+stockMetric('Products tracked',records.length)+stockMetric('Units on hand',records.reduce((n,x)=>n+x.onHand,0))+stockMetric('Units reserved',records.reduce((n,x)=>n+x.held,0))+stockMetric('Units available',records.reduce((n,x)=>n+x.available,0))+'</div>'+panel('Current inventory','<div class="toolbar"><input id="inventorySearch" placeholder="Search product, size or color" aria-label="Search inventory"><select id="inventoryFilter" aria-label="Filter inventory"><option value="">All statuses</option><option>Available</option><option>Out of Stock</option><option>Sold</option><option>No available variants</option></select><button class="secondary" id="refreshInventory">Refresh inventory</button></div><div id="inventoryTable"></div><p class="small">Quantities are product totals across variants, not individual size/color counts. Available units exclude active Stripe reservations; variant availability is shown separately.</p>')+panel('Stripe stock movement records','<div class="toolbar"><input id="movementSearch" placeholder="Search order number or product" aria-label="Search stock movement records"></div><div id="movementTable"></div><p class="small">Each reservation shows its latest recorded state, not a complete historical event log. Released reservations tied to cancelled orders represent restored stock; released reservations without an order represent released holds.</p>');
+  const drawInventory=()=>{const q=$('inventorySearch').value.trim().toLowerCase(),f=$('inventoryFilter').value;const filtered=records.filter(({p,status})=>(!f||status===f)&&[p.name,p.size,p.color,JSON.stringify(p.variant_availability||[])].join(' ').toLowerCase().includes(q));$('inventoryTable').innerHTML=filtered.length?table(['Product','Size / Color status','On hand','Reserved','Available','Stock status'],filtered.map(({p,onHand,held,available,status})=>'<tr><td><strong>'+safe(p.name)+'</strong></td><td>'+variantsMarkup(p)+'</td><td class="stock-count">'+safe(onHand)+'</td><td>'+safe(held)+'</td><td class="stock-count">'+safe(available)+'</td><td>'+stockPill(status,status==='Available'?'good':status==='Sold'?'bad':'warn')+'</td></tr>').join('')):empty('No matching inventory');};
+  const drawMovements=()=>{const q=$('movementSearch').value.trim().toLowerCase();const rows=ledger.stock.slice().sort((a,b)=>String(b.updated_at).localeCompare(String(a.updated_at))).map(r=>{const order=byOrder.get(ledger.orderByAttempt.get(r.attempt_id)),product=byProduct.get(String(r.product_id));return {r,order,product};}).filter(({r,order,product})=>[order?.order_number,product?.name,r.product_id].join(' ').toLowerCase().includes(q));$('movementTable').innerHTML=rows.length?table(['Order','Product','Units','Movement status','Last updated'],rows.map(({r,order,product})=>{const label=r.status==='released'?(order?.status==='cancelled'?'Restored':'Hold released'):r.status==='committed'?'Deducted':r.status==='reserved'?'Reserved':r.status;return '<tr><td>'+safe(order?.order_number||'No linked order')+'</td><td>'+safe(product?.name||'Product #'+r.product_id)+'</td><td>'+safe(r.quantity)+'</td><td>'+stockPill(label,label==='Restored'||label==='Deducted'?'good':label==='Reserved'?'warn':'')+'</td><td>'+safe(r.updated_at?new Date(r.updated_at).toLocaleString():'—')+'</td></tr>';}).join('')):empty('No matching stock records');};
+  $('inventorySearch').oninput=drawInventory;$('inventoryFilter').onchange=drawInventory;$('movementSearch').oninput=drawMovements;$('refreshInventory').onclick=()=>renderSection('inventory');drawInventory();drawMovements();
  }else if(name==='offers'){
   const {data,error}=await sb.from('im_product_offers').select('id,product_id,buyer_id,offer_amount,counter_amount,status,created_at,expires_at').order('created_at',{ascending:false}).limit(300);if(error)throw error;cachedOffers=data||[];
   body.innerHTML=panel('Offer inbox',`<div class="toolbar"><select id="offerFilter"><option value="">All statuses</option><option value="pending">Pending</option><option value="accepted">Accepted</option><option value="countered">Countered</option><option value="declined">Declined</option><option value="expired">Expired</option></select><span id="offerActionMessage" class="status" role="status"></span></div><div id="offerTable"></div><p class="small">Accepting an offer does not charge the buyer or mark an order as paid. Buyers must complete checkout separately.</p>`);
@@ -235,7 +319,7 @@ async function renderSection(name){
     const provider=String(x.payment_provider||x.payment_method||'').toLowerCase();
     const providerLabel=provider==='stripe'?'Stripe — TEST MODE':provider==='square'?'Legacy payment (historical)':provider||'Not recorded';
     const refund=refunds.get(x.id);
-    const paymentStatus=x.paid_at&&x.payment_id?'Confirmed':x.status==='cancelled'?'Cancelled — payment unverified':'Not confirmed';
+    const paymentStatus=orderPaymentLabel(x,refund,refundsAccessible);
     const refundStatus=!refundsAccessible?'Not accessible':refund?refund.state==='completed'?'Submitted to provider':refund.state:'No cancellation refund recorded';
     const refundAmount=refund&&refund.amount_cents!=null?money(refund.amount_cents/100):'—';
     return `<tr><td>${safe(x.order_number)}</td><td>${safe(providerLabel)}</td><td>${safe(x.payment_id||'Not recorded')}</td><td>${safe(paymentStatus)}</td><td>${pill(x.status)}</td><td>${money(x.total)}</td><td>${safe(refundStatus)}</td><td>${refundAmount}</td><td>${safe(refund?.stripe_refund_id||'—')}</td></tr>`;
@@ -268,7 +352,7 @@ async function renderSection(name){
     metric('Tax on confirmed Stripe orders',money(sum(stripePaid,'tax')))+
     '</div>'+panel('Transaction breakdown',table(['Order','Provider','Order status','Payment status','Order amount','Submitted refund'],rows.map(x=>{
       const r=refundsByOrder.get(x.id);
-      return '<tr><td>'+safe(x.order_number)+'</td><td>'+safe(stripe(x)?'Stripe — TEST MODE':x.payment_provider||'Historical')+'</td><td>'+pill(x.status)+'</td><td>'+safe(paid(x)?'Confirmed':'Not confirmed')+'</td><td>'+money(x.total)+'</td><td>'+(stripe(x)&&!refundReadable?'Unavailable':r&&r.state==='completed'?money(Number(r.amount_cents||0)/100):'—')+'</td></tr>';
+      return '<tr><td>'+safe(x.order_number)+'</td><td>'+safe(stripe(x)?'Stripe — TEST MODE':x.payment_provider||'Historical')+'</td><td>'+pill(x.status)+'</td><td>'+safe(orderPaymentLabel(x,r,refundReadable))+'</td><td>'+money(x.total)+'</td><td>'+(stripe(x)&&!refundReadable?'Unavailable':r&&r.state==='completed'?money(Number(r.amount_cents||0)/100):'—')+'</td></tr>';
     }).join('')))+panel('Reporting notes','<p>Net recorded Stripe test payments = confirmed Stripe order totals minus completed cancellation-ledger refunds. This is not live revenue, profit, or bank settlement. Historical provider orders are excluded. Discounts, shipping and tax are components of order amounts, not extra revenue. Results are limited to 1,000 latest records. '+(refundReadable?'Refund records accessible.':'Refund records unavailable; net amount suppressed.')+'</p><button id="exportOrders">Export report rows (CSV)</button>');
   $('exportOrders').onclick=()=>{
     const lines=['order_number,provider,status,payment_confirmed,total,discount,shipping,tax,refund_amount,created_at',...rows.map(x=>{

@@ -1181,29 +1181,6 @@ font-size: 0 !important;
   <span>Use shipping address as billing address</span>
 </label>
 
-<!-- Saved-card enrollment remains disabled until a secure Stripe setup flow is implemented. -->
-<div id="saveCardCheckoutArea" class="im-save-card-area" hidden>
-  <label class="save-card-option" for="saveCardForFuture">
-    <input type="checkbox" id="saveCardForFuture" disabled>
-    <span>Save this card securely for future purchases</span>
-  </label>
-  <p id="saveCardAvailabilityNote" class="im-save-card-note" role="status">
-    Card saving is temporarily unavailable while we complete secure payment verification. You can still enter a card for this purchase when payments are available.
-  </p>
-</div>
-<p id="saveCardGuestNote" class="im-save-card-note" hidden>
-  <a href="my-account.html">Sign in</a> or <a href="Register.html">register</a> to manage saved payment methods when this feature becomes available.
-</p>
-
-  
-  
-
-  
-
-  
-
-  
-
 <div id="billingAddressFields" style="display: none;">
 
   <h3>Billing Address</h3>
@@ -3042,31 +3019,6 @@ const checkoutAccount = (() => {
 </script>
 
 <script>
-// Display the saved-card option only to authenticated members. The checkbox
-// stays disabled until Stripe card-on-file enrollment is securely implemented.
-async function updateSaveCardEligibility() {
-  const area = document.getElementById("saveCardCheckoutArea");
-  const guestNote = document.getElementById("saveCardGuestNote");
-  const checkbox = document.getElementById("saveCardForFuture");
-  if (!area || !guestNote || !checkbox) return;
-  try {
-    const { data: { session } } = await supabaseClient.auth.getSession();
-    const signedIn = Boolean(session?.user?.id);
-    area.hidden = !signedIn;
-    guestNote.hidden = signedIn;
-    checkbox.checked = false;
-    checkbox.disabled = true;
-  } catch (_) {
-    area.hidden = true;
-    guestNote.hidden = false;
-    checkbox.checked = false;
-    checkbox.disabled = true;
-  }
-}
-supabaseClient.auth.onAuthStateChange(() => {
-  setTimeout(updateSaveCardEligibility, 0);
-});
-void updateSaveCardEligibility();
 void refreshCheckoutSavedCards();
 supabaseClient.auth.onAuthStateChange(()=>setTimeout(refreshCheckoutSavedCards,0));
 

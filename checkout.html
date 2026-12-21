@@ -1326,10 +1326,10 @@ type="button"
   </label>
 
 <button type="button" id="retryPaymentStatus" hidden>
-  Retry Payment Status
+  Check Order Status
 </button>
   
-  <div id="checkoutMessage"></div>
+  <div id="checkoutMessage" role="status" aria-live="polite"></div>
 </div>
 
 <button
@@ -1895,6 +1895,7 @@ document
     // Stripe sandbox integration. Version 36 draft based on version 35.
     // Keep the V31 storage key for backward-compatible duplicate-payment protection.
 const attemptStorageKey = "imStripeTestAttemptV31";
+const attemptEmailKey = "imStripeTestAttemptEmail";
 let paymentBusy = false;
 let latestOrderNumber = null;
 let stripeAttemptId = null;
@@ -1909,7 +1910,7 @@ function setPaymentBusy(busy) {
   referralUiBusy = busy;
   for (const id of ["applyDiscount", "bottomApplyDiscount", "discountCode", "bottomDiscountCode"])
     document.getElementById(id).disabled = busy || !!stripeAttemptId;
-  document.getElementById("paymentButton").disabled = busy || stripeConfirmationPending;
+  document.getElementById("paymentButton").disabled = busy || stripeConfirmationPending || !!latestOrderNumber;
   renderReferralRewardChoice();
 }
 // Keep the visible dropdown and manually typed state in sync.
@@ -2024,7 +2025,8 @@ if (localStorage.getItem(attemptStorageKey)) {
   stripeConfirmationPending = true;
   payButton.disabled = true;
   statusButton.hidden = false;
-  checkoutNotice("A Stripe test payment was previously submitted or prepared. Check its status in Stripe/Supabase before attempting another payment. No automatic retry is allowed.",true);
+  payButton.textContent = "CHECKING ORDER STATUS…";
+  checkoutNotice("Checking your previous payment. Please do not submit another payment while we verify it.");
 }
 payButton.addEventListener("click", async () => {
   if (paymentBusy || stripeConfirmationPending) return;
@@ -2111,6 +2113,7 @@ payButton.addEventListener("click", async () => {
     }
     // Store the attempt before confirmation to prevent accidental double submissions.
     localStorage.setItem(attemptStorageKey,stripeAttemptId);
+    try { sessionStorage.setItem(attemptEmailKey,delivery.email); } catch (_) {}
     stripeConfirmationPending=true;
     payButton.disabled=true;
     const url=new URL(location.href);
@@ -2125,9 +2128,10 @@ payButton.addEventListener("click", async () => {
           redirect:"if_required"});
     if (result.error) {
       // Status may be uncertain. Preserve the attempt ID for manual verification.
-      throw Error((result.error.message||"Stripe confirmation failed")+". Verify this attempt before trying again.");
+      throw Error((result.error.message||"Payment confirmation could not be completed")+". Check order status before attempting another payment.");
     }
-    checkoutNotice("Stripe confirmation submitted. Order fulfillment requires verified webhook processing; check the order in Supabase before treating it as complete.");
+    checkoutNotice("Thank you. We are verifying your payment and preparing your order confirmation…");
+    await checkOrderStatus(true,delivery.email);
   } catch(error) {
     if (stripeConfirmationPending || localStorage.getItem(attemptStorageKey)) {
       statusButton.hidden = false;
@@ -2135,26 +2139,96 @@ payButton.addEventListener("click", async () => {
     checkoutNotice(error.message||"Stripe test checkout failed.",true);
   } finally { setPaymentBusy(false); }
 });
-statusButton.addEventListener("click",async()=>{
-  const attemptId=localStorage.getItem(attemptStorageKey);
-  if (!attemptId) { checkoutNotice("No saved Stripe attempt to check."); return; }
-  statusButton.disabled=true;
-  checkoutNotice("Checking the previous Stripe payment before allowing another checkout.");
+let statusCheckBusy=false;
+function normalizedItems(items) {
+  const grouped=new Map();
+  for(const i of items||[]){
+    const key=JSON.stringify([String(i.id),String(i.size||""),String(i.color||"")]);
+    grouped.set(key,(grouped.get(key)||0)+Number(i.quantity||0));
+  }
+  return JSON.stringify([...grouped].sort((a,b)=>a[0].localeCompare(b[0])));
+}
+function handleVerifiedOrder(data) {
+  latestOrderNumber=String(data.orderNumber);
+  // Clear the purchased cart only if it still matches the verified order.
   try {
-    const email=document.getElementById("guestEmail").value.trim();
-    if (!email) throw Error("Enter the email used for your previous Stripe test checkout.");
-    const {data,error}=await supabaseClient.functions.invoke("stripe-check-attempt-status",{body:{attemptId,email}});
-    if (error || !data || data.error) throw Error(data?.error||"Payment status could not be verified. The checkout remains locked.");
-    if (!data.resolved) throw Error("The previous Stripe payment is still unresolved. Do not start another charge.");
-    localStorage.removeItem(attemptStorageKey);
-    stripeConfirmationPending=false;
-    statusButton.hidden=true;
-    payButton.disabled=false;
-    checkoutNotice(data.status==="order_saved" ? "Previous test order was verified and recorded. You may now prepare a NEW test checkout." : "Previous attempt was verified as cancelled. You may now prepare a NEW test checkout.");
+    const current=JSON.parse(localStorage.getItem("imCollectionsCart")||"[]");
+    if(Array.isArray(data.items)&&data.items.length&&normalizedItems(current)===normalizedItems(data.items)){
+      localStorage.removeItem("imCollectionsCart");
+    }
+  } catch (_) {}
+  localStorage.removeItem(attemptStorageKey);
+  try { sessionStorage.removeItem(attemptEmailKey); } catch (_) {}
+  statusButton.hidden=true;
+  stripeConfirmationPending=true;
+  payButton.disabled=true;
+  const cancelled=data.orderStatus==="cancelled";
+  payButton.textContent=cancelled?"ORDER CANCELLED":"ORDER CONFIRMED";
+  checkoutNotice(cancelled?"Order #"+latestOrderNumber+" was recorded and has since been cancelled.":"Thank you for your purchase! Order #"+latestOrderNumber+" is confirmed.");
+  const orderLink=document.createElement("a");
+  orderLink.href="orders-returns.html?order="+encodeURIComponent(latestOrderNumber);
+  orderLink.textContent="View Order";
+  orderLink.style.cssText="display:block;margin-top:12px;color:#8a651f;font-weight:700";
+  document.getElementById("checkoutMessage").append(orderLink);
+  if(!cancelled){
+    const label=document.getElementById("successOrderNumber");
+    if(label) label.textContent="Order #"+latestOrderNumber;
+    showPaymentSuccessPopup();
+  }
+}
+async function checkOrderStatus(automatic=false,emailOverride="") {
+  if(statusCheckBusy||latestOrderNumber)return;
+  const attemptId=localStorage.getItem(attemptStorageKey);
+  if(!attemptId)return;
+  statusCheckBusy=true;
+  statusButton.disabled=true;
+  stripeConfirmationPending=true;
+  payButton.disabled=true;
+  payButton.textContent="CHECKING ORDER STATUS…";
+  checkoutNotice("Verifying your payment. Please do not submit another payment.");
+  try {
+    await checkoutAccount.ready;
+    let rememberedEmail="";
+    try { rememberedEmail=sessionStorage.getItem(attemptEmailKey)||""; } catch (_) {}
+    const email=(emailOverride||rememberedEmail||document.getElementById("guestEmail").value).trim();
+    if(!email)throw Error("Enter the email used for your order, then select Check Order Status.");
+    const maxAttempts=automatic?12:1;
+    for(let n=0;n<maxAttempts;n++){
+      let timer;
+      const result=await Promise.race([
+        supabaseClient.functions.invoke("stripe-check-attempt-status",{body:{attemptId,email}}),
+        new Promise(resolve=>{timer=setTimeout(()=>resolve({error:true}),8000);})
+      ]).finally(()=>clearTimeout(timer));
+      const {data,error}=result;
+      if(!error&&data?.resolved&&data.status==="order_saved"&&/^\d{10}$/.test(String(data.orderNumber||""))){
+        handleVerifiedOrder(data);return;
+      }
+      if(!error&&data?.resolved&&data.status==="cancelled"){
+        localStorage.removeItem(attemptStorageKey);
+        try{sessionStorage.removeItem(attemptEmailKey);}catch(_){}
+        statusButton.hidden=true;
+        stripeConfirmationPending=false;
+        checkoutNotice("Your previous payment was cancelled. No order was placed.");
+        // Reload to reset any prepared card session before another payment.
+        if(stripeAttemptId){location.reload();return;}
+        payButton.disabled=paymentBusy;
+        payButton.textContent="PREPARE STRIPE TEST PAYMENT";
+        return;
+      }
+      if(n+1<maxAttempts)await new Promise(resolve=>setTimeout(resolve,2000));
+    }
+    checkoutNotice("Your payment is being verified. Select Check Order Status in a moment. Do not place another order yet.");
   } catch(error) {
-    checkoutNotice(error.message||"Could not verify the previous payment.",true);
-  } finally { statusButton.disabled=false; }
-});
+    checkoutNotice(error.message||"We could not verify your payment yet. Check order status before trying again.",true);
+  } finally{
+    statusCheckBusy=false;
+    statusButton.disabled=false;
+    statusButton.hidden=!!latestOrderNumber||!localStorage.getItem(attemptStorageKey);
+  }
+}
+statusButton.addEventListener("click",()=>void checkOrderStatus(false));
+// Resume verification after returning from Stripe or reloading checkout.
+window.addEventListener("load",()=>{if(localStorage.getItem(attemptStorageKey))void checkOrderStatus(true);});
 const checkoutPhotoCache = new Map();
 let checkoutPreviewVersion = 0;
 function checkoutCartChangesBlocked() {
@@ -2686,6 +2760,7 @@ function closePaymentSuccessPopup() {
       src="payment-successful.PNG"
       alt="Payment Successful"
     >
+    <p id="successOrderNumber" style="font-size:17px;font-weight:700;text-align:center;margin:12px 0"></p>
 
     <button
   type="button"

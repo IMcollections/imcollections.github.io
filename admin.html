@@ -93,6 +93,17 @@
       border: 1px solid #ddd;
     }
 
+    .preview-card { min-width:0; display:grid; align-content:start; gap:7px; }
+    .preview-card img { display:block; }
+    .preview-remove { width:100%; min-height:44px; padding:8px 12px; border:1px solid #ddd; border-radius:9px; background:#fff; color:#a12929; font:700 14px Arial,sans-serif; cursor:pointer; }
+    .preview-remove:hover { background:#fff2f2; border-color:#a12929; }
+    .preview-remove:disabled, .product-new-button:disabled { opacity:.5; cursor:not-allowed; }
+    .product-new-button { width:100%; min-height:48px; padding:12px 16px; border:1px solid #b68a36; border-radius:10px; background:#fff; color:#111; font:700 15px Arial,sans-serif; cursor:pointer; margin:0 0 15px; }
+    .product-new-button:hover { background:#fff8e9; }
+    .product-new-button:focus-visible, .preview-remove:focus-visible { outline:2px solid #b68a36; outline-offset:2px; }
+    #productNewBottom { margin:12px 0 0; }
+    #manageNewProduct { margin:12px 0; }
+    #productEditorMode { margin-bottom:15px; overflow-wrap:anywhere; }
     .form-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -317,9 +328,10 @@
     <p>Product Admin</p>
   </div>
 
-  <div class="card">
+  <div class="card" id="productEditorPhotos">
 
-    <h2 style="margin-bottom:15px;">Add Product</h2>
+    <h2 id="productEditorMode">Add New Product</h2>
+    <button type="button" class="product-new-button" id="productNewTop" hidden>← Back to Add New Product</button>
 
     <div class="drop-zone" id="dropZone">
       <strong>Drag & Drop Product Photos Here</strong>
@@ -337,7 +349,7 @@
 
   </div>
 
-  <div class="card">
+  <div class="card" id="productEditorFields">
 
     <div class="form-grid">
 
@@ -556,7 +568,8 @@
       Save Product
     </button>
 
-    <div class="message" id="message"></div>
+    <button type="button" class="product-new-button" id="productNewBottom" hidden>Cancel Editing / Add New Product</button>
+    <div class="message" id="message" role="status" aria-live="polite"></div>
 
   </div>
 
@@ -588,6 +601,7 @@
 <div class="admin-wrap">
   <div class="card manage-products-card">
     <h2>Manage Products</h2>
+    <button type="button" class="product-new-button" id="manageNewProduct">+ Add New Product</button>
     <p class="manage-products-intro">Search, edit or update availability. Sold, sold-out and out-of-stock items keep their original listings.</p>
     <div class="product-admin-toolbar">
       <label for="manageProductSearch">Search products</label>
@@ -650,6 +664,38 @@ const message =
   document.getElementById("message");
 
 let selectedImages = [];
+let existingImageUrls = [];
+const previewObjectUrls = new Set();
+let productDraftDirty = false;
+let editRequestVersion = 0;
+const newProductButtons = ["productNewTop","productNewBottom","manageNewProduct"].map(id=>document.getElementById(id));
+
+function renderProductEditorMode() {
+  const editing = editingProductId !== null;
+  document.getElementById("productEditorMode").textContent = editing
+    ? "Edit Product: " + document.getElementById("productName").value
+    : "Add New Product";
+  document.getElementById("productNewTop").hidden = !editing;
+  document.getElementById("productNewBottom").hidden = !editing;
+  saveButton.textContent = editing ? "Save Changes" : "Save Product";
+}
+function setPhotoControlsBusy(busy) {
+  newProductButtons.forEach(button=>button.disabled=busy);
+  previewGrid.querySelectorAll(".preview-remove").forEach(button=>button.disabled=busy);
+  imageInput.disabled=busy;
+}
+function goToNewProduct() {
+  if (saveButton.disabled) return;
+  if ((editingProductId !== null || productDraftDirty) &&
+      !confirm("Return to Add New Product? Unsaved changes and selected photos will be discarded. Your saved product will not change.")) return;
+  resetForm();
+  message.className="message";
+  message.textContent="";
+  document.getElementById("productEditorPhotos").scrollIntoView({behavior:"smooth",block:"start"});
+}
+newProductButtons.forEach(button=>button.addEventListener("click",goToNewProduct));
+document.getElementById("productEditorFields").addEventListener("input",()=>{productDraftDirty=true;});
+document.getElementById("productEditorFields").addEventListener("change",()=>{productDraftDirty=true;});
 
 
 /* Available sizes stored in the existing products.size field as a comma-separated list.
@@ -767,11 +813,12 @@ renderAdminSizes();
 ========================= */
 
 dropZone.addEventListener("click", () => {
-  imageInput.click();
+  if (!saveButton.disabled) imageInput.click();
 });
 
 imageInput.addEventListener("change", event => {
   handleFiles(event.target.files);
+  imageInput.value = "";
 });
 
 dropZone.addEventListener("dragover", event => {
@@ -794,37 +841,47 @@ dropZone.addEventListener("drop", event => {
 });
 
 
-function handleFiles(files) {
-
-  const incoming =
-    Array.from(files)
-      .filter(file =>
-        file.type.startsWith("image/")
-      );
-
-  selectedImages = [...selectedImages, ...incoming];
-
-  
-
-  incoming.forEach(file => {
-
-    const reader = new FileReader();
-
-    reader.onload = event => {
-
-      const img =
-        document.createElement("img");
-
-      img.src = event.target.result;
-
-      previewGrid.appendChild(img);
-
-    };
-
-    reader.readAsDataURL(file);
-
+function clearPhotoPreviews() {
+  for (const url of previewObjectUrls) URL.revokeObjectURL(url);
+  previewObjectUrls.clear();
+  previewGrid.replaceChildren();
+}
+function addPhotoPreview(src, label, onRemove) {
+  const wrapper=document.createElement("div");
+  wrapper.className="preview-card";
+  const img=document.createElement("img");
+  img.src=src;
+  img.alt=label;
+  const button=document.createElement("button");
+  button.type="button";
+  button.className="preview-remove";
+  button.textContent="Remove";
+  button.setAttribute("aria-label","Remove "+label);
+  button.disabled=saveButton.disabled;
+  button.addEventListener("click",()=>{
+    if(saveButton.disabled) return;
+    onRemove();
+    productDraftDirty=true;
+    wrapper.remove();
   });
-
+  wrapper.append(img,button);
+  previewGrid.append(wrapper);
+}
+function handleFiles(files) {
+  if(saveButton.disabled) return;
+  const incoming=Array.from(files).filter(file=>file.type.startsWith("image/"));
+  for(const file of incoming){
+    const url=URL.createObjectURL(file);
+    previewObjectUrls.add(url);
+    selectedImages.push(file);
+    addPhotoPreview(url,file.name,()=>{
+      const index=selectedImages.indexOf(file);
+      if(index>=0) selectedImages.splice(index,1);
+      URL.revokeObjectURL(url);
+      previewObjectUrls.delete(url);
+    });
+  }
+  if(incoming.length) productDraftDirty=true;
 }
 
 
@@ -983,6 +1040,8 @@ saveButton.addEventListener(
      }
 
     saveButton.disabled = true;
+    setPhotoControlsBusy(true);
+    ++editRequestVersion;
 
     saveButton.textContent =
       "Uploading photos...";
@@ -993,17 +1052,7 @@ saveButton.addEventListener(
 
     try {
 
-      let imageUrls = [];
-
-if (editingProductId) {
-  const existingImagesValue =
-    document.getElementById("existingImages").value;
-
-  imageUrls = existingImagesValue
-    ? JSON.parse(existingImagesValue)
-    : [];
-}
-
+      const imageUrls = editingProductId !== null ? [...existingImageUrls] : [];
 
       for (
         const imageFile of selectedImages
@@ -1109,8 +1158,6 @@ const { data, error } = await query;
 
 
       resetForm();
-editingProductId = null;
-editingProductStatus = "available";
 
       await loadProducts();
       await refreshBundleCatalog();
@@ -1132,9 +1179,8 @@ editingProductStatus = "available";
     } finally {
 
       saveButton.disabled = false;
-
-      saveButton.textContent =
-        "Save Product";
+      setPhotoControlsBusy(false);
+      renderProductEditorMode();
 
     }
 
@@ -1147,6 +1193,9 @@ editingProductStatus = "available";
 ========================= */
 
 function resetForm() {
+  ++editRequestVersion;
+  editingProductId=null;
+  editingProductStatus="available";
   editingVariantTracked=false; setVariantEditFields(false);
 
   document
@@ -1201,10 +1250,12 @@ function resetForm() {
    imageInput.value = "";
 
   selectedImages = [];
-
-  previewGrid.innerHTML = "";
+  existingImageUrls = [];
+  clearPhotoPreviews();
   setSizeGuide([]);
   renderAdminSizes();
+  productDraftDirty=false;
+  renderProductEditorMode();
 
 }
 
@@ -1401,12 +1452,16 @@ async function markProductAvailability(product, status, button) {
   }
 }
 async function editProduct(id) {
+  if(saveButton.disabled) return;
+  if(productDraftDirty && !confirm("Open this product and discard unsaved changes?")) return;
+  const requestVersion=++editRequestVersion;
   const { data, error } = await supabaseClient
     .from("products")
     .select("*")
     .eq("id", id)
     .single();
 
+  if(requestVersion!==editRequestVersion || saveButton.disabled) return;
   if (error) {
     alert("Could not load product.");
     console.error(error);
@@ -1442,62 +1497,21 @@ document.getElementById("badge").value = data.badge || "";
 document.getElementById("featured").checked = data.featured || false;
 document.getElementById("allowMakeOffer").checked = data.allow_make_offer === true;
 selectedImages = [];
-
-let existingImages =
-  Array.isArray(data.image_urls)
-    ? [...data.image_urls]
-    : [];
-
-let existingImagesInput =
-  document.getElementById("existingImages");
-
-if (!existingImagesInput) {
-  existingImagesInput =
-    document.createElement("input");
-
-  existingImagesInput.type = "hidden";
-  existingImagesInput.id = "existingImages";
-
-  document.body.appendChild(existingImagesInput);
-}
-
-existingImagesInput.value =
-  JSON.stringify(existingImages);
-
-previewGrid.innerHTML = "";
-
-existingImages.forEach(url => {
-  const wrapper =
-    document.createElement("div");
-
-  const img =
-    document.createElement("img");
-
-  img.src = url;
-  wrapper.appendChild(img);
-
-  const removeButton =
-    document.createElement("button");
-
-  removeButton.type = "button";
-  removeButton.textContent = "Remove";
-
-  removeButton.onclick = () => {
-    existingImages =
-      existingImages.filter(
-        imageUrl => imageUrl !== url
-      );
-
-    existingImagesInput.value =
-      JSON.stringify(existingImages);
-
-    wrapper.remove();
-  };
-
-  wrapper.appendChild(removeButton);
-  previewGrid.appendChild(wrapper);
-});  
-  window.scrollTo({ top: 0, behavior: "smooth" });
+ imageInput.value = "";
+ clearPhotoPreviews();
+ existingImageUrls=Array.isArray(data.image_urls)?[...data.image_urls]:[];
+ // One preview per stored image; removals affect the draft only until Save Changes.
+ existingImageUrls.forEach((url,index)=>{
+   addPhotoPreview(url,"saved image "+(index+1),()=>{
+     const i=existingImageUrls.indexOf(url);
+     if(i>=0) existingImageUrls.splice(i,1);
+   });
+ });
+ productDraftDirty=false;
+ message.className="message";
+ message.textContent="";
+ renderProductEditorMode();
+ window.scrollTo({ top: 0, behavior: "smooth" });
 }
   
 

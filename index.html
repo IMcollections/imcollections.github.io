@@ -1108,6 +1108,24 @@
 
     .add-button:disabled, #modalAdd:disabled { background: #eee; color: #666; border-color: #ddd; cursor: default; opacity: 1; }
 
+    /* Quick view: full-width, touch-friendly purchase and wishlist actions. */
+    #quickModal #modalAdd { min-height: 52px; width: 100%; }
+    #quickModal #modalWishlist {
+      position: static; width: 100%; height: auto; min-height: 52px;
+      margin-top: 10px; padding: 10px 14px; border: 1px solid #c9962e;
+      border-radius: 0; background: #fff; color: #222; display: flex;
+      align-items: center; justify-content: center; gap: 8px;
+      font-size: 12px; font-weight: 800; letter-spacing: 1px;
+      transform: none; cursor: pointer;
+    }
+    #quickModal #modalWishlist:hover { background: #faf6eb; transform: none; }
+    #quickModal #modalWishlist:focus-visible { outline: 2px solid #987328; outline-offset: 3px; }
+    #quickModal #modalWishlist:disabled { opacity: .65; cursor: wait; }
+    #quickModal #modalWishlist .modal-wishlist-saved { display: none; }
+    #quickModal #modalWishlist[aria-pressed="true"] { background: #faf6eb; }
+    #quickModal #modalWishlist[aria-pressed="true"] .modal-wishlist-add { display: none; }
+    #quickModal #modalWishlist[aria-pressed="true"] .modal-wishlist-saved { display: inline; }
+
     .add-button:hover:not(:disabled) {
       background: var(--black);
       color: white;
@@ -3504,6 +3522,10 @@ onclick="filterProducts('Watches')"
         >
           Add To Cart
         </button>
+        <button type="button" class="btn wishlist" id="modalWishlist" aria-label="Add to wishlist" aria-pressed="false" onclick="toggleWishlist(this)">
+          <svg class="im-heart-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M20.8 8.8c0 5.2-8.8 10-8.8 10S3.2 14 3.2 8.8A4.8 4.8 0 0 1 12 6.2a4.8 4.8 0 0 1 8.8 2.6Z"/></svg>
+          <span class="modal-wishlist-add">Add to Wishlist</span><span class="modal-wishlist-saved">Saved to Wishlist</span>
+        </button>
         <button type="button" class="im-offer-button" id="modalOfferButton" hidden>MAKE AN OFFER</button>
         <form id="modalOfferPanel" class="im-offer-panel" hidden>
           <label for="modalOfferAmount">Your offer price (USD)</label>
@@ -5197,6 +5219,10 @@ localStorage.setItem(
 
 // Build a swipeable gallery of every product photo (including Supabase uploads).
       renderSwipeGallery(galleryImages, product.name, product.art);
+
+      const modalWishlist = document.getElementById("modalWishlist");
+      modalWishlist.dataset.productId = String(product.id);
+      refreshWishlistHearts();
 
       const modalAdd = document.getElementById("modalAdd");
       modalAdd.disabled = Boolean(productUnavailable(product));

@@ -653,6 +653,14 @@ font-size: 0 !important;
   height: auto;
 }
 
+.payment-success-brand { padding:20px 18px 4px; }
+.payment-success-brand img.payment-success-logo { width:clamp(114px, 40vw, 182px); max-height:none; height:auto; margin:0 auto 12px; object-fit:contain; }
+.payment-success-check { box-sizing:border-box; display:grid; place-items:center; width:76px; height:76px; margin:0 auto 10px; border:3px solid #c7a454; border-radius:50%; background:#168345; color:#fff; font:bold 46px/1 Arial,sans-serif; box-shadow:0 4px 12px #16834530; }
+.payment-success-brand h2 { color:#111; font:700 clamp(26px,7vw,38px)/1.1 Georgia,serif; margin:8px 0 10px; }
+.payment-success-thanks { color:#111; font:700 17px/1.3 Georgia,serif; margin:0 0 4px; }
+.payment-success-message { color:#222; font:600 16px/1.4 Georgia,serif; margin:0 0 8px; }
+#successReceiptLink { padding-bottom:16px; }
+
 .payment-success-close {
   position: absolute;
   top: 10px;
@@ -874,7 +882,7 @@ font-size: 0 !important;
       <div id="memberAccountLink" hidden><div class="member-account-nav"><a href="my-account.html">My Account</a><a href="collectors-reward.html">Collectors Reward</a></div></div>
     </div>
 
-    <a href="https://imcollections.github.io/" aria-label="Shop IM Collections"><img src="IM-logo.jpg?v=20261220" alt="IM Collections"></a>
+    <a href="https://imcollections.github.io/" aria-label="Shop IM Collections"><img src="IM-logo.jpg?v=a6632e6a" alt="IM Collections"></a>
   </div>
 
   <main class="checkout-container">
@@ -2756,10 +2764,13 @@ function closePaymentSuccessPopup() {
       ×
     </button>
 
-    <img
-      src="payment-successful.PNG"
-      alt="Payment Successful"
-    >
+    <div class="payment-success-brand">
+      <img class="payment-success-logo" src="IM-logo.jpg?v=a6632e6a" alt="IM Collections">
+      <div class="payment-success-check" aria-hidden="true">✓</div>
+      <h2>Payment Successful</h2>
+      <p class="payment-success-thanks">THANK YOU FOR SHOPPING!</p>
+      <p class="payment-success-message">Your order has been confirmed.</p>
+    </div>
     <p id="successOrderNumber" style="font-size:17px;font-weight:700;text-align:center;margin:12px 0"></p>
 
     <button

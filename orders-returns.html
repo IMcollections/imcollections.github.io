@@ -1060,9 +1060,9 @@
             ),
             node("p", "Order Total: " + money(order.total, order.currency)),
             node("p", "Order Status: " + statusLabel(order.status)),
-            node("p", "Fulfillment Status: " + (order.status === "cancelled" ? "Cancelled — Do Not Fulfill" : ({unfulfilled:"Awaiting Processing",processing:"Processing",label_created:"Tracking Added — Awaiting USPS Acceptance",shipped:"Shipped — USPS Accepted",delivered:"Delivered"}[order.fulfillment_status] || "Awaiting Processing"))),
+            node("p", "Fulfillment Status: " + (order.status === "cancelled" ? "Cancelled — Do Not Fulfill" : String(order.tracking_number||"")==="IMTEST"+String(order.order_number) ? ({label_created:"TEST — Tracking Added (no actual shipment)",shipped:"TEST — Shipped (simulated)",delivered:"TEST — Delivered (simulated)"}[order.fulfillment_status] || "TEST — Awaiting Processing") : ({unfulfilled:"Awaiting Processing",processing:"Processing",label_created:"Tracking Added — Awaiting USPS Acceptance",shipped:"Shipped — USPS Accepted",delivered:"Delivered"}[order.fulfillment_status] || "Awaiting Processing"))),
             node("p", "Payment Info: " + paymentLabel(order)),
-            node("p", "USPS Tracking Number: " + (order.tracking_number || "Not added yet")),
+            node("p", (String(order.tracking_number||"")==="IMTEST"+String(order.order_number)?"Simulated Tracking Number: ":"USPS Tracking Number: ") + (order.tracking_number || "Not added yet")),
           );
 
           if (order.paid_at && order.payment_id) {

@@ -305,7 +305,7 @@ async function renderSection(name){
     if(!Array.isArray(items))return '—';
     return items.map(x=>'<div>'+safe((x.name||x.product_name||'Product')+(x.size?' · '+x.size:'')+(x.color?' / '+x.color:'')+(x.quantity?' × '+x.quantity:''))+'<br><span class="small">Reason: '+safe(x.reason||'Not recorded')+(x.reason_detail?' — '+safe(x.reason_detail):'')+'</span></div>').join('<br>')||'—';
   };
-  body.innerHTML=panel('Return requests',`<div class="toolbar"><input id="returnSearch" placeholder="Search order number or customer email" aria-label="Search returns"><select id="returnFilter" aria-label="Filter return status"><option value="">All statuses</option><option value="requested">Requested / Shipped</option><option value="received">Received</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="refunded">Refunded</option><option value="cancelled">Cancelled</option></select><button class="secondary" id="returnRefresh">Refresh returns</button></div><p id="returnMessage" role="status" class="status"></p><div id="returnTable"></div><p class="small">Receiving and inspection do not issue refunds or change inventory or rewards. Test shipments are simulated only. Refund processing is not enabled here until provider verification and return adjustments are connected.</p>`)+panel('Order cancellations & refunds','<div id="cancellationAudit"></div>');
+  body.innerHTML=panel('Return requests',`<div class="toolbar"><input id="returnSearch" placeholder="Search order number or customer email" aria-label="Search returns"><select id="returnFilter" aria-label="Filter return status"><option value="">All statuses</option><option value="requested">Requested / Shipped</option><option value="received">Received</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="refunded">Refunded</option><option value="cancelled">Cancelled</option></select><button class="secondary" id="returnRefresh">Refresh returns</button></div><p id="returnMessage" role="status" class="status"></p><div id="returnTable"></div><p class="small">Receiving and inspection do not issue refunds or change inventory or rewards. Test shipments are simulated only. Verified refund processing is available only for the authorized sandbox order #0318000008. Live and other return refunds remain disabled.</p>`)+panel('Order cancellations & refunds','<div id="cancellationAudit"></div>');
   let busy=false;
   const statusLabel=x=>x.status==='requested'&&x.return_tracking_number?'Return Shipped':({requested:'Return Requested',received:'Received — Under Review',approved:'Approved — Refund Pending',declined:'Declined',refunded:'Refund Recorded',cancelled:'Cancelled'}[x.status]||x.status);
   const drawReturns=()=>{
@@ -318,6 +318,7 @@ async function renderSection(name){
       if(['requested','received'].includes(x.status)&&!enabled)controls='<span class="small">Payment environment or test tracking not verified. Review before processing.</span>';
       else if(x.status==='requested')controls=`<div class="actions"><button type="button" data-return-action="receive" data-return-id="${id}">${test?'Simulate Return Received (TEST)':'Mark Return Received'}</button></div>`;
       else if(x.status==='received')controls=`<div class="return-controls"><div class="field"><label for="delivery-${id}">Original delivery date</label><input id="delivery-${id}" type="date" value="${safe(delivered)}"></div><div class="field"><label for="note-${id}">Inspection note (required if declined)</label><textarea id="note-${id}" maxlength="1000" rows="3"></textarea></div><div class="actions"><button type="button" data-return-action="approve" data-return-id="${id}">${test?'Approve Inspection (TEST)':'Approve After Inspection'}</button><button class="danger" type="button" data-return-action="decline" data-return-id="${id}">${test?'Decline Inspection (TEST)':'Decline After Inspection'}</button></div></div>`;
+      else if(x.status==='approved'&&test&&testShipment(x)&&x.order_number==='0318000008')controls=`<div class="return-controls"><div class="small">TEST ONLY — Full refund $21.05 (item, tax and original shipping). No live payment or refund.</div><label style="display:flex;gap:8px;align-items:flex-start;text-align:left"><input type="checkbox" id="restock-${id}" style="width:auto;flex:none;margin-top:4px"> I confirm this item is resellable and may be restocked.</label><button type="button" data-return-action="refund" data-return-id="${id}">Process $21.05 Refund (TEST)</button></div>`;
       else if(x.status==='approved')controls='<span class="small">Awaiting verified refund processing. No refund issued by approval.</span>';
       const env=test?stockPill('TEST ONLY','warn'):live?stockPill('Live','good'):stockPill('Environment unverified','warn');
       const shipping=x.return_tracking_number?`<div class="stock-details"><strong>${safe(test?'Simulated return shipment':x.return_carrier||'Carrier not specified')}</strong><span>${safe(x.return_tracking_number)}</span><span class="small">Shipped: ${safe(dateLabel(x.return_mailed_at))}</span>${x.received_at?'<span class="small">Received: '+safe(dateLabel(x.received_at))+'</span>':''}</div>`:'—';
@@ -332,13 +333,25 @@ async function renderSection(name){
     const test=isTest(x), live=envs.get(x.order_id)==='production'&&!String(x.return_address||'').startsWith('TEST ONLY')&&!String(x.return_tracking_number||'').startsWith('IMTEST');
     if(!(test?testShipment(x):live))return;
     const msg=$('returnMessage'),note=$('note-'+x.id)?.value.trim()||'',delivery=$('delivery-'+x.id)?.value||null;
+    if(action==='refund'&&(!test||!testShipment(x)||x.order_number!=='0318000008'||x.status!=='approved'||!$('restock-'+x.id)?.checked)){msg.className='status error';msg.textContent='Confirm the item is resellable before processing the test refund.';return}
     if(action==='approve'&&!delivery){msg.className='status error';msg.textContent='Confirm the original delivery date.';return}
     if(action==='decline'&&!note){msg.className='status error';msg.textContent='Enter an inspection reason for declining.';return}
-    const prompts={receive:test?'Simulate receipt of this test return? No physical package is involved.':'Confirm the returned items have physically arrived?',approve:test?'Approve the simulated inspection? No payment, stock, or reward changes will be made.':'Approve this inspected return? This does not issue a refund.',decline:test?'Decline this simulated return?':'Decline this return after inspection?'};
+    const prompts={refund:'Process the $21.05 Stripe sandbox refund, restore one resellable item, reverse the 10 purchase points, and queue the test refund email? No live money will move.',receive:test?'Simulate receipt of this test return? No physical package is involved.':'Confirm the returned items have physically arrived?',approve:test?'Approve the simulated inspection? No payment, stock, or reward changes will be made.':'Approve this inspected return? This does not issue a refund.',decline:test?'Decline this simulated return?':'Decline this return after inspection?'};
     if(!prompts[action]||!confirm(prompts[action]))return;
     busy=true;$('returnRefresh').disabled=true;$('returnTable').querySelectorAll('button').forEach(b=>b.disabled=true);
-    msg.className='status';msg.textContent='Updating return status…';
+    msg.className='status';msg.textContent=action==='refund'?'Verifying Stripe sandbox refund…':'Updating return status…';
     try{
+      if(action==='refund'){
+        const {data:{session},error:sessionError}=await sb.auth.getSession();
+        if(sessionError||!session?.access_token)throw new Error('Please sign in again.');
+        const {data,error}=await sb.functions.invoke('im-test-return-refund',{body:{returnId:x.id,userAccessToken:session.access_token,restockConfirmed:true,fullTestRefundConfirmed:true},headers:{Authorization:`Bearer ${session.access_token}`}});
+        if(error){let detail;try{detail=await error.context?.json()}catch{}throw new Error(detail?.error||error.message||'Refund needs review. Retry only this same return.')}
+        if(!data?.success)throw new Error(data?.error||'Refund needs review.');
+        if(currentSection!=='returns'||!msg.isConnected)return;
+        cachedReturns=cachedReturns.map(r=>r.id===x.id?{...r,status:'refunded',refund_reference:data.refund_reference,refund_amount:data.refund_amount}:r);
+        msg.className='status success';msg.textContent='Stripe sandbox refund verified. One item restored, 10 purchase points reversed, and test email queued. No live money moved.';
+        return;
+      }
       const {data,error}=await sb.rpc('im_review_return',{p_return_id:x.id,p_action:action,p_expected_status:x.status,p_note:note,p_delivered_on:delivery});
       if(error)throw error;
       if(currentSection!=='returns'||!msg.isConnected)return;

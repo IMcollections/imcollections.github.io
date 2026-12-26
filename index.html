@@ -2907,7 +2907,7 @@ Shop Women
           <div class="im-filter-field"><label for="imFilterColor">Color (clothing)</label><select id="imFilterColor"><option value="">All colors</option><option value="Black">Black</option><option value="White">White</option><option value="Gray">Gray</option><option value="Multicolor">Multicolor</option></select></div>
           <div class="im-filter-field"><label for="imFilterCollection">Item type</label><select id="imFilterCollection"><option value="">All item types</option><option value="vintage">Vintage</option><option value="bundle">Bundle Items</option><option value="preowned">Pre-Owned</option></select></div>
           <div class="im-filter-field"><label for="imFilterOffers">Shopping deals</label><select id="imFilterOffers"><option value="">All products</option><option value="offers">Make an Offer</option></select></div>
-          <div class="im-filter-field"><label for="imFilterBadge">Badge</label><select id="imFilterBadge"><option value="">All badges</option><option value="New">New</option><option value="Discount Sale">Discount Sale</option><option value="Limited">Limited</option><option value="Best Seller">Best Seller</option><option value="Open Box">Open Box</option></select></div>
+          <div class="im-filter-field"><label for="imFilterBadge">Badge</label><select id="imFilterBadge"><option value="">All badges</option><option value="New">New Arrival</option><option value="Discount Sale">Discount Sale</option><option value="Limited">Limited</option><option value="Best Seller">Best Seller</option><option value="Final Sale">Final Sale</option></select></div>
         </div>
         <div class="im-filter-actions"><button type="button" id="imFilterClear" class="im-filter-clear">Clear All</button><button type="button" id="imFilterSeeProducts" class="im-filter-see-products">See Products (<span id="imFilterMatchCount" aria-live="polite">0</span>)</button></div>
       </div>
@@ -4038,6 +4038,12 @@ loadCategoryImages();
       button.addEventListener("click", () => selectDepartment(button.dataset.department, true))
     );
 
+    function productDisplayBadge(product) {
+      if (productConditionDetails(product).finalSale) return "Final Sale";
+      const badge = String(product.badge || "").trim();
+      return badge.toLowerCase() === "new" || badge.toLowerCase() === "new arrival" ? "New Arrival" : badge;
+    }
+
     function productConditionDetails(product) {
       const condition = String(product.condition || "").trim();
       const labels = [condition, product.badge, product.item_type,
@@ -4209,10 +4215,10 @@ loadCategoryImages();
         const name = String(product.name || "").toLowerCase();
         const badge = String(product.badge || "").toLowerCase();
         const categoryMatch = filter === "All" ||
-          (filter === "NewArrivals" && badge === "new") ||
+          (filter === "NewArrivals" && ["new","new arrival"].includes(badge) && !productConditionDetails(product).finalSale) ||
           (filter === "BestSellers" && badge === "best seller") ||
-          (filter === "Sale" && (badge.includes("sale") || Number(product.oldPrice) > Number(product.price))) ||
-          (filter === "OpenBox" && (cat.includes("openbox") || badge.includes("open box"))) ||
+          (filter === "Sale" && (["sale","discount sale"].includes(badge) || Number(product.oldPrice) > Number(product.price))) ||
+          (filter === "OpenBox" && (cat.includes("openbox") || badge.includes("open box") || String(product.condition || "").trim().toLowerCase() === "open box")) ||
           (filter === "Vintage" && itemTypeMatches(product, "vintage")) ||
           (filter === "PreOwned" && itemTypeMatches(product, "preowned")) ||
           (filter === "BundleItems" && itemTypeMatches(product, "bundle")) ||
@@ -4261,8 +4267,11 @@ loadCategoryImages();
         }
         if (!itemTypeMatches(product, chosenCollection)) return false;
         if (chosenOffer === "offers" && product.allow_make_offer !== true) return false;
-        if (chosenBadge && String(product.badge || "").toLowerCase() !== chosenBadge.toLowerCase()) return false;
-        if (chosenSort === "finalsale" && !(String(product.condition || "").toLowerCase() === "final sale" || String(product.badge || "").toLowerCase() === "final sale")) return false;
+        if (chosenBadge) {
+          const filterBadge = chosenBadge === "New" ? "New Arrival" : chosenBadge;
+          if (productDisplayBadge(product).toLowerCase() !== filterBadge.toLowerCase()) return false;
+        }
+        if (chosenSort === "finalsale" && !productConditionDetails(product).finalSale) return false;
         return true;
       });
       const discountAmount = p => Math.max(0, Number(p.oldPrice || 0) - Number(p.price || 0));
@@ -4288,16 +4297,16 @@ loadCategoryImages();
             <div class="product-image">
 
               ${
-                product.badge
+                productDisplayBadge(product)
                   ? `
                     <div
                       class="product-badge ${
-                        product.badge === "Sale"
+                        ["Sale","Discount Sale","Final Sale"].includes(productDisplayBadge(product))
                           ? "sale"
                           : ""
                       }"
                     >
-                      ${product.badge}
+                      ${productDisplayBadge(product)}
                     </div>
                   `
                   : ""
@@ -5508,7 +5517,7 @@ localStorage.setItem(
                 <div
                   class="product-badge"
                 >
-                  ${product.badge}
+                  ${productDisplayBadge(product)}
                 </div>
 
                 <button

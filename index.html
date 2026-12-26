@@ -14,7 +14,7 @@
 
   <meta
     name="description"
-    content="Shop IM Collections for bags, shoes, clothes, accessories, electronics and many more."
+    content="Shop IM Collections for bags, shoes, clothes, accessories, toys and many more."
   />
   <!-- IM Collections Option #5: Libre Baskerville + Montserrat -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -2733,7 +2733,6 @@ footer { background:#101010; }
 <a href="Shoes.html">Shoes</a>
 <a href="Bags.html">Bags</a>
       <a href="Accessories.html">Accessories</a>
-<a href="Electronics.html">Electronics</a>
 <a href="Toys.html">Toys</a>
 <a href="OpenBox.html">Open Box Deals</a>
         <a href="#sale">Sale</a>
@@ -3035,18 +3034,6 @@ Shop Women
         <a
           class="category-card"
           href="#featured"
-          onclick="event.preventDefault(); filterProducts('Electronics')"
-        >
-          <div class="category-visual" data-category="Electronics">Electronics</div>
-          <div class="category-info">
-            <h3>Electronics</h3>
-            <span>Latest Gadgets</span>
-          </div>
-        </a>
-
-        <a
-          class="category-card"
-          href="#featured"
           onclick="event.preventDefault(); filterProducts('Accessories')"
         >
           <div class="category-visual" data-category="Accessories">TIME</div>
@@ -3196,13 +3183,6 @@ Shop Women
           </button>
    
        <button class="filter-btn" data-filter="Essentials">Essentials</button>
-
-       <button
-            class="filter-btn"
-            data-filter="Electronics"
-          >
-            Electronics & Tech
-          </button>
 
          <button
             class="filter-btn"
@@ -3361,7 +3341,6 @@ onclick="filterProducts('Watches')"
         <a href="#featured" data-footer-shop-filter="Shoes">Shoes</a>
         <a href="#featured" data-footer-shop-filter="Bags">Bags</a>
         <a href="#featured" data-footer-shop-filter="Accessories">Accessories</a>
-<a href="#featured" data-footer-shop-filter="Electronics">Electronics</a>
 <a href="#featured" data-footer-shop-filter="Toys">Toys & Hobbies</a>
 <a href="#featured" data-footer-shop-filter="OpenBox">Open Box</a>
 
@@ -3656,18 +3635,6 @@ onclick="filterProducts('Watches')"
           "The mid-top pair is crafted from panels of black, red and white leather for a refined take on the iconic sneaker silhouette."
       },
 
-      {
-        id: 4,
-        name: "IM Drone",
-        category: "Electronics",
-        price: 99.99,
-        oldPrice: 349.99,
-        badge: "New",
-        
-        art: "art-drone",
-        description:
-          "A premium protective case with a sleek finish and signature IM styling."
-      },
 
       {
         id: 5,
@@ -3683,19 +3650,6 @@ onclick="filterProducts('Watches')"
           "A premium everyday hoodie designed for effortless comfort and style."
       },
 
-      {
-        id: 6,
-        name: "IM Wireless Earbuds",
-        category: "Electronics",
-        image: "earbuds1.jpg",
-        price: 39.99,
-        oldPrice: 79.99,
-        badge: "Best Seller",
-        
-        art: "art-earbuds",
-        description:
-          "Compact wireless earbuds built for everyday listening and convenience."
-      },
 
       {
         id: 7,
@@ -3711,19 +3665,6 @@ onclick="filterProducts('Watches')"
           "A refined carry bag made for work, travel and everyday sophistication."
       },
 
-      {
-        id: 8,
-        name: "IM Premium Home Camera",
-        category: "Electronics",
-        image: "homecamera1.jpg",
-        price: 149.99,
-        oldPrice: 199.99,
-        badge: "Limited",
-        
-        art: "art-electronics",
-                description:
-            "A premium-inspired timepiece..."
-    },
 
     {
         id: 9,
@@ -3777,6 +3718,11 @@ const supabaseClient =
     SUPABASE_KEY
   );
 
+function isRetiredElectronics(category) {
+  return ["electronics","electronicstech","gadgetselectronics","gadgets","gadgetsandelectronics","electronicsandtech"]
+    .includes(String(category || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
+
 async function loadSupabaseProducts() {
 
   const {
@@ -3801,7 +3747,7 @@ async function loadSupabaseProducts() {
   }
 
   const onlineProducts =
-    (data || []).map(product => {
+    (data || []).filter(product => !isRetiredElectronics(product.category)).map(product => {
 
       let images = [];
 
@@ -4227,7 +4173,6 @@ loadCategoryImages();
           (filter === "Accessories" && ["accessories", "watches", "jewelry"].includes(cat)) ||
           (filter === "Watches" && (cat === "watches" || cat === "watch" || /\bwatch(es)?\b/i.test(name))) ||
           (filter === "Essentials" && ["essentials", "personalaccessories"].includes(cat)) ||
-          (filter === "Electronics" && ["electronics", "electronicstech", "gadgetselectronics", "gadgets"].includes(cat)) ||
           (filter === "Toys" && ["toys", "toysandhobbies", "toyshobbies"].includes(cat)) ||
           cat === String(filter).toLowerCase().replace(/[^a-z0-9]/g, "");
         return departmentMatch && categoryMatch;
@@ -4511,7 +4456,7 @@ loadCategoryImages();
       const section = document.getElementById("featured");
       section.classList.add("category-collection-active");
       const names = {
-        Bags: "Bags", Electronics: "Electronics & Tech",
+        Bags: "Bags",
         Accessories: "Accessories", Shoes: "Shoes", Clothing: "Clothing",
         Toys: "Toys & Hobbies", Watches: "Watches", Vintage: "Vintage Items",
         Essentials: "Essentials", OpenBox: "Open Box", NewArrivals: "New Arrivals",
@@ -5619,6 +5564,10 @@ localStorage.setItem(
        ======================================================== */
 
     function checkout() {
+  if (cart.some(item => isRetiredElectronics(item.category))) {
+    showToast("Electronics are no longer sold. Remove discontinued items from your cart before checkout.");
+    return;
+  }
   if (cart.some(item => productUnavailable(products.find(p => Number(p.id) === Number(item.id))))) {
     showToast("An unavailable item is in your cart. Remove it before checkout.");
     return;
@@ -5841,7 +5790,7 @@ updateAccountLinks();
   );
   if (!client) return;
   const categorySlots = {
-    bags:'Bags', electronics:'Electronics', accessories:'Accessories',
+    bags:'Bags', accessories:'Accessories',
     shoes:'Shoes', clothing:'Clothing', toys:'Toys', vintage:'Vintage', watches:'Watches'
   };
   function startSlideshow(element, urls, mode, autoAdvance = true) {

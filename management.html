@@ -43,6 +43,7 @@ html,body{max-width:100%;overflow-x:hidden}
  td .actions{justify-content:flex-start}
 }
 .stock-details{min-width:0;display:flex;flex-direction:column;gap:5px}.stock-details .pill{align-self:flex-start}.stock-item{line-height:1.4}.stock-muted{font-size:12px;color:var(--muted)}.stock-count{font-weight:700;font-variant-numeric:tabular-nums}.variant-list{display:flex;flex-wrap:wrap;gap:5px;max-width:340px}.variant-list .pill{white-space:normal;text-align:left}.stock-details .pill.good{color:var(--green)}.stock-details .pill.warn{color:#855b00}@media(max-width:850px){.stock-details{align-items:flex-end;text-align:right}.stock-details .pill{align-self:flex-end}.variant-list{justify-content:flex-end}.stock-item{overflow-wrap:anywhere}}@media(max-width:390px){.stock-details{align-items:flex-start;text-align:left}.stock-details .pill{align-self:flex-start}.variant-list{justify-content:flex-start}}
+.return-controls{min-width:190px;max-width:360px;text-align:left}.return-controls textarea{resize:vertical;min-height:65px}.return-controls button{white-space:normal}.return-controls input,.return-controls textarea{font-size:16px}@media(max-width:850px){.return-controls{min-width:0;flex:1;width:100%}}
 </style>
 </head>
 <body>
@@ -92,7 +93,7 @@ if (!window.supabase || typeof window.supabase.createClient !== 'function') {
 }
 const sb = window.supabase.createClient(SUPABASE_URL, SUPABASE_ANON_KEY);
 let currentSection='overview', cachedOrders=[], cachedOffers=[], cachedReturns=[];
-const titles={overview:['Management Overview','A quick view of orders, offers, returns, and operational checks.'],orders:['Orders & Shipping','Review order records and update shipment details only when authorized.'],inventory:['Inventory Management','Monitor product stock, variant availability and Stripe stock movements.'],offers:['Make an Offer','Review pending offers and send accept, decline, or counter decisions.'],returns:['Returns & Refunds','Review return requests. Record refund details only after the provider confirms the refund.'],rewards:['Collectors Reward','Review member points and tiers. Adjustments require secure server-side controls and a recorded reason.'],referrals:['Referrals','Review referral records and earned credits.'],customers:['Customers','Look up customer profiles and purchase history using restricted admin functions.'],promotions:['Discounts & Promotions','Monitor promotion usage and eligibility. Promotion creation remains in Website Admin.'],payments:['Payment Checks','Review Stripe transactions and historical payment records. Verify settlement and refunds directly with the applicable provider.'],notifications:['Email Notifications','Review automatic purchase, cancellation, refund, shipping and delivery email status.'],reports:['Reports & Analytics','Summary based on records your administrator role is allowed to read.'],activity:['Activity Log','Administrative decisions should be recorded server-side for accountability.'],support:['Support & Disputes','A central workspace for customer issues, missing packages, damaged items, and payment disputes.']};
+const titles={overview:['Management Overview','A quick view of orders, offers, returns, and operational checks.'],orders:['Orders & Shipping','Review order records and update shipment details only when authorized.'],inventory:['Inventory Management','Monitor product stock, variant availability and Stripe stock movements.'],offers:['Make an Offer','Review pending offers and send accept, decline, or counter decisions.'],returns:['Returns & Refunds','Review tracking, receive returned items, and record inspection decisions.'],rewards:['Collectors Reward','Review member points and tiers. Adjustments require secure server-side controls and a recorded reason.'],referrals:['Referrals','Review referral records and earned credits.'],customers:['Customers','Look up customer profiles and purchase history using restricted admin functions.'],promotions:['Discounts & Promotions','Monitor promotion usage and eligibility. Promotion creation remains in Website Admin.'],payments:['Payment Checks','Review Stripe transactions and historical payment records. Verify settlement and refunds directly with the applicable provider.'],notifications:['Email Notifications','Review automatic purchase, cancellation, refund, shipping and delivery email status.'],reports:['Reports & Analytics','Summary based on records your administrator role is allowed to read.'],activity:['Activity Log','Administrative decisions should be recorded server-side for accountability.'],support:['Support & Disputes','A central workspace for customer issues, missing packages, damaged items, and payment disputes.']};
 function safe(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
 function money(v){return new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'}).format(Number(v)||0)}
 function pill(s){let t=String(s||'unknown');let cls=['completed','approved','received','refunded','accepted','delivered','shipped'].includes(t.toLowerCase())?'good':['pending','requested','processing','countered'].includes(t.toLowerCase())?'warn':['cancelled','declined','failed','expired'].includes(t.toLowerCase())?'bad':'';return `<span class="pill ${cls}">${safe(t)}</span>`}
@@ -283,14 +284,71 @@ async function renderSection(name){
   $('offerTable').onclick=async ev=>{const btn=ev.target.closest('button[data-offer-decision]');if(!btn)return;const decision=btn.dataset.offerDecision;const offer=cachedOffers.find(x=>x.id===btn.dataset.offerId);if(!offer||offer.status!=='pending')return;if(!confirm(`${decision==='accepted'?'Accept':'Decline'} the $${Number(offer.offer_amount).toFixed(2)} offer for product #${offer.product_id}?`))return;const message=$('offerActionMessage');const buttons=$('offerTable').querySelectorAll('button');buttons.forEach(b=>b.disabled=true);message.className='status';message.textContent='Saving decision…';try{const {data:{session},error:sessionError}=await sb.auth.getSession();if(sessionError||!session?.access_token)throw new Error('Your session expired. Please sign in again.');const {data,error}=await sb.functions.invoke('im-admin-offer-decision',{body:{offerId:offer.id,decision},headers:{Authorization:`Bearer ${session.access_token}`}});if(error)throw new Error(data?.error||error.message||'Could not save decision.');if(data?.error)throw new Error(data.error);message.className=data?.notificationCreated===false?'status error':'status success';message.textContent=data?.warning||`Offer ${decision}. Refreshing offer list…`;await renderSection('offers');}catch(err){message.className='status error';message.textContent=err.message||'Could not save decision.';buttons.forEach(b=>b.disabled=false)}};
  }else if(name==='returns'){
   cachedReturns=await loadReturns();
+  const ids=[...new Set(cachedReturns.map(x=>x.order_id).filter(Boolean))];
+  const envs=new Map(), deliveries=new Map();
+  let modeLookupFailed=false;
+  for(let i=0;i<ids.length;i+=50){
+    const {data,error}=await sb.from('im_receipt_emails').select('order_id,event_type,payment_environment,created_at').in('order_id',ids.slice(i,i+50)).in('event_type',['purchase','delivery']);
+    if(error){modeLookupFailed=true;break}
+    for(const e of data||[]){
+      if(e.event_type==='purchase')envs.set(e.order_id,e.payment_environment);
+      if(e.event_type==='delivery')deliveries.set(e.order_id,e.created_at);
+    }
+  }
+  if(currentSection!=='returns')return;
+  const isTest=x=>envs.get(x.order_id)==='sandbox';
+  const testShipment=x=>isTest(x)&&String(x.return_address||'').startsWith('TEST ONLY — DO NOT MAIL')&&x.return_carrier==='USPS'&&x.return_tracking_number==='IMTESTRETURN'+x.order_number+'-'+String(x.id).slice(0,8).toUpperCase()&&!!x.return_mailed_at;
+  const dateLabel=d=>d?new Date(d).toLocaleString():'—';
   const describeItems=value=>{
     let items=value||[];
     if(typeof items==='string'){try{items=JSON.parse(items)}catch{return safe(items.slice(0,100))}}
     if(!Array.isArray(items))return '—';
-    return items.map(x=>safe((x.name||x.product_name||'Product')+(x.size?' — Size '+x.size:'')+(x.quantity?' × '+x.quantity:''))).join('<br>')||'—';
+    return items.map(x=>safe((x.name||x.product_name||'Product')+(x.size?' · '+x.size:'')+(x.color?' / '+x.color:'')+(x.quantity?' × '+x.quantity:''))).join('<br>')||'—';
   };
-  const returnRows=cachedReturns.map(x=>`<tr><td>${safe(x.order_number||'—')}</td><td>${safe(x.customer_email||'—')}</td><td>${pill(x.status)}</td><td>${safe(x.created_at?new Date(x.created_at).toLocaleDateString():'—')}</td><td>${describeItems(x.selected_items||x.items)}</td><td>${x.refund_amount==null?'—':money(x.refund_amount)}<br><span class="small">${safe(x.refund_reference||'')}</span></td></tr>`).join('');
-  body.innerHTML=panel('Return requests',table(['Order','Customer','Status','Requested','Items','Decision / refund'],returnRows)+`<p class="small">Return requests are separate from order cancellations. Review and refund actions require verified provider confirmation.</p>`)+panel('Order cancellations & refunds','<div id="cancellationAudit"></div>');
+  body.innerHTML=panel('Return requests',`<div class="toolbar"><input id="returnSearch" placeholder="Search order number or customer email" aria-label="Search returns"><select id="returnFilter" aria-label="Filter return status"><option value="">All statuses</option><option value="requested">Requested / Shipped</option><option value="received">Received</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="refunded">Refunded</option><option value="cancelled">Cancelled</option></select><button class="secondary" id="returnRefresh">Refresh returns</button></div><p id="returnMessage" role="status" class="status"></p><div id="returnTable"></div><p class="small">Receiving and inspection do not issue refunds or change inventory or rewards. Test shipments are simulated only. Refund processing is not enabled here until provider verification and return adjustments are connected.</p>`)+panel('Order cancellations & refunds','<div id="cancellationAudit"></div>');
+  let busy=false;
+  const statusLabel=x=>x.status==='requested'&&x.return_tracking_number?'Return Shipped':({requested:'Return Requested',received:'Received — Under Review',approved:'Approved — Refund Pending',declined:'Declined',refunded:'Refund Recorded',cancelled:'Cancelled'}[x.status]||x.status);
+  const drawReturns=()=>{
+    const q=$('returnSearch').value.trim().toLowerCase(),filter=$('returnFilter').value;
+    const rows=cachedReturns.filter(x=>(!filter||x.status===filter)&&(!q||[x.order_number,x.customer_email].some(v=>String(v||'').toLowerCase().includes(q))));
+    $('returnTable').innerHTML=rows.length?table(['Order','Customer','Status','Requested','Items','Return Shipping','Decision / Refund','Return Actions'],rows.map(x=>{
+      const test=isTest(x), live=envs.get(x.order_id)==='production'&&!String(x.return_address||'').startsWith('TEST ONLY')&&!String(x.return_tracking_number||'').startsWith('IMTEST'), enabled=test?testShipment(x):live;
+      const id=safe(x.id), delivered=x.delivered_on||(test&&deliveries.get(x.order_id)?new Intl.DateTimeFormat('en-US',{timeZone:'America/Los_Angeles',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date(deliveries.get(x.order_id))).filter(p=>['year','month','day'].includes(p.type)).sort((a,b)=>['year','month','day'].indexOf(a.type)-['year','month','day'].indexOf(b.type)).map(p=>p.value).join('-'):'');
+      let controls='—';
+      if(['requested','received'].includes(x.status)&&!enabled)controls='<span class="small">Payment environment or test tracking not verified. Review before processing.</span>';
+      else if(x.status==='requested')controls=`<div class="actions"><button type="button" data-return-action="receive" data-return-id="${id}">${test?'Simulate Return Received (TEST)':'Mark Return Received'}</button></div>`;
+      else if(x.status==='received')controls=`<div class="return-controls"><div class="field"><label for="delivery-${id}">Original delivery date</label><input id="delivery-${id}" type="date" value="${safe(delivered)}"></div><div class="field"><label for="note-${id}">Inspection note (required if declined)</label><textarea id="note-${id}" maxlength="1000" rows="3"></textarea></div><div class="actions"><button type="button" data-return-action="approve" data-return-id="${id}">${test?'Approve Inspection (TEST)':'Approve After Inspection'}</button><button class="danger" type="button" data-return-action="decline" data-return-id="${id}">${test?'Decline Inspection (TEST)':'Decline After Inspection'}</button></div></div>`;
+      else if(x.status==='approved')controls='<span class="small">Awaiting verified refund processing. No refund issued by approval.</span>';
+      const env=test?stockPill('TEST ONLY','warn'):live?stockPill('Live','good'):stockPill('Environment unverified','warn');
+      const shipping=x.return_tracking_number?`<div class="stock-details"><strong>${safe(test?'Simulated return shipment':x.return_carrier||'Carrier not specified')}</strong><span>${safe(x.return_tracking_number)}</span><span class="small">Shipped: ${safe(dateLabel(x.return_mailed_at))}</span>${x.received_at?'<span class="small">Received: '+safe(dateLabel(x.received_at))+'</span>':''}</div>`:'—';
+      return `<tr><td><div class="stock-details"><strong>${safe(x.order_number||'—')}</strong>${env}</div></td><td>${safe(x.customer_email||'—')}</td><td>${stockPill(statusLabel(x),x.status==='declined'||x.status==='cancelled'?'bad':['received','refunded'].includes(x.status)?'good':'warn')}</td><td>${safe(x.created_at?new Date(x.created_at).toLocaleDateString():'—')}</td><td><div>${describeItems(x.selected_items||x.items)}</div></td><td>${shipping}</td><td><div>${x.decision_note?safe(x.decision_note)+'<br>':''}${x.refund_amount==null?'—':money(x.refund_amount)}<br><span class="small">${safe(x.refund_reference||'')}</span></div></td><td>${controls}</td></tr>`;
+    }).join('')):empty('No matching return requests.');
+    $('returnTable').querySelectorAll('button[data-return-action]').forEach(b=>b.disabled=busy);
+  };
+  $('returnSearch').oninput=drawReturns;$('returnFilter').onchange=drawReturns;$('returnRefresh').onclick=()=>{if(!busy)renderSection('returns')};
+  $('returnTable').onclick=async ev=>{
+    const btn=ev.target.closest('button[data-return-action]');if(!btn||busy)return;
+    const x=cachedReturns.find(r=>r.id===btn.dataset.returnId),action=btn.dataset.returnAction;if(!x)return;
+    const test=isTest(x), live=envs.get(x.order_id)==='production'&&!String(x.return_address||'').startsWith('TEST ONLY')&&!String(x.return_tracking_number||'').startsWith('IMTEST');
+    if(!(test?testShipment(x):live))return;
+    const msg=$('returnMessage'),note=$('note-'+x.id)?.value.trim()||'',delivery=$('delivery-'+x.id)?.value||null;
+    if(action==='approve'&&!delivery){msg.className='status error';msg.textContent='Confirm the original delivery date.';return}
+    if(action==='decline'&&!note){msg.className='status error';msg.textContent='Enter an inspection reason for declining.';return}
+    const prompts={receive:test?'Simulate receipt of this test return? No physical package is involved.':'Confirm the returned items have physically arrived?',approve:test?'Approve the simulated inspection? No payment, stock, or reward changes will be made.':'Approve this inspected return? This does not issue a refund.',decline:test?'Decline this simulated return?':'Decline this return after inspection?'};
+    if(!prompts[action]||!confirm(prompts[action]))return;
+    busy=true;$('returnRefresh').disabled=true;$('returnTable').querySelectorAll('button').forEach(b=>b.disabled=true);
+    msg.className='status';msg.textContent='Updating return status…';
+    try{
+      const {data,error}=await sb.rpc('im_review_return',{p_return_id:x.id,p_action:action,p_expected_status:x.status,p_note:note,p_delivered_on:delivery});
+      if(error)throw error;
+      if(currentSection!=='returns'||!msg.isConnected)return;
+      cachedReturns=cachedReturns.map(r=>r.id===x.id?{...r,...data}:r);
+      msg.className='status success';msg.textContent='Return status updated. No refund, stock adjustment, reward adjustment, or email was triggered.';
+    }catch(error){if(msg.isConnected){msg.className='status error';msg.textContent=error.message||'Unable to update return.'}}
+    finally{busy=false;if(currentSection==='returns'&&msg.isConnected){$('returnRefresh').disabled=false;drawReturns()}}
+  };
+  drawReturns();
+  if(modeLookupFailed){$('returnMessage').className='status error';$('returnMessage').textContent='Some payment environments could not be verified. Unverified returns cannot be processed here.'}
   const [cancelResult,orderResult]=await Promise.all([
     sb.from('im_order_cancellations').select('order_id,state,amount_cents,requested_at,completed_at').order('requested_at',{ascending:false}).limit(300),
     sb.from('orders').select('id,order_number,total,currency,payment_provider').order('created_at',{ascending:false}).limit(300)

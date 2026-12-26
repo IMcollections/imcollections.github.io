@@ -916,6 +916,7 @@
           if (item.price !== undefined) label.append(node("p", "Price: " + money(item.price, order.currency)));
           if (item.description) label.append(node("p", item.description));
           if (item.size) label.append(node("p", "Size: " + item.size));
+          if (item.color) label.append(node("p", "Color: " + item.color));
           label.append(node("p", "Purchased quantity: " + item.quantity));
           label.append(node("p", eligible ? "Available to return: " + remaining :
             (!eligibleStatus ? "Return selection is unavailable for this order status." : "Already included in a return request.")));
@@ -1368,6 +1369,22 @@
         declined: "Declined",
         cancelled: "Return Cancelled",
       };
+      function isTestReturn(request, order) {
+        return String(request.return_address || "").startsWith("TEST ONLY — DO NOT MAIL") ||
+          (order.payment_provider === "stripe" && order.tracking_number === "IMTEST" + order.order_number);
+      }
+      function configuredTestReturn(request, order) {
+        return String(request.return_address || "").startsWith("TEST ONLY — DO NOT MAIL") &&
+          order.payment_provider === "stripe" && order.fulfillment_status === "delivered" &&
+          order.tracking_number === "IMTEST" + order.order_number;
+      }
+      function returnWorkflowLabel(request, order) {
+        if (request.status === "requested" && request.return_tracking_number) {
+          return order && isTestReturn(request, order)
+            ? "TEST — Return Shipment Simulated" : "Return Tracking Added — Awaiting Receipt";
+        }
+        return returnStatusLabels[request.status] || returnDisplayStatus(request.status);
+      }
       function returnInstructionSheet(request, order) {
         const sheet = node("section");
         sheet.className = "return-instruction-sheet";
@@ -1376,7 +1393,29 @@
         if (request.member_id) sheet.append(node("p", "Collector ID: " + request.member_id));
         sheet.append(node("h3", "Items Selected for Return"));
         for (const item of request.items || order.items || []) {
-          sheet.append(node("p", (item.name || "Item") + " — Quantity: " + item.quantity + (item.size ? " — Size: " + item.size : "")));
+          const original = Array.isArray(order.items) && Number.isInteger(item.line_index)
+            ? order.items[item.line_index] : null;
+          const color = item.color || original?.color;
+          sheet.append(node("p", (item.name || "Item") + " — Quantity: " + item.quantity +
+            (item.size ? " — Size: " + item.size : "") + (color ? " — Color: " + color : "")));
+        }
+        if (isTestReturn(request, order)) {
+          const warning = node("p", "TEST MODE — Simulated return only. Do not buy postage, print a shipping label or mail any item.");
+          warning.style.cssText = "background:#fbf1d0;color:#332709;padding:12px;font-weight:bold;border-radius:6px";
+          sheet.append(warning);
+          if (configuredTestReturn(request, order)) {
+            const testAddress = node("p", request.return_address);
+            testAddress.style.whiteSpace = "pre-line";
+            sheet.append(node("h3", "Test Return Address"), testAddress,
+              node("p", "Use Simulate Return Shipment (TEST) below to record a simulated tracking number."));
+          } else {
+            sheet.append(node("p", "Contact IM Collections to configure simulated return shipping for this test order."));
+          }
+          return sheet;
+        }
+        if (!String(request.return_address || "").trim()) {
+          sheet.append(node("p", "Contact IM Collections for return shipping instructions before mailing."));
+          return sheet;
         }
         sheet.append(node("h3", "Return Address"));
         const address = node("p", request.return_address);
@@ -1407,6 +1446,79 @@
         popup.document.body.append(heading, sheet.cloneNode(true));
         popup.focus(); popup.print();
       }
+      function returnShippingControls(request, order) {
+        const section = node("section", undefined, "shipping");
+        const test = isTestReturn(request, order);
+        section.append(node("h3", test ? "Simulated Return Shipping" : "Return Shipping"));
+        if (request.return_tracking_number) {
+          section.append(node("p", "Carrier: " + (request.return_carrier || "Not recorded")),
+            node("p", (test ? "Simulated tracking number: " : "Tracking number: ") + request.return_tracking_number));
+          if (request.return_mailed_at) section.append(node("p", (test ? "Shipment simulated: " : "Mailed: ") + date(request.return_mailed_at)));
+        }
+        if (request.status !== "requested" || request.received_at || !String(request.return_address || "").trim()) return section;
+        const output = node("p");
+        output.setAttribute("role", "status");
+        output.setAttribute("aria-live", "polite");
+        let busy = false;
+        async function save(carrier, tracking, button) {
+          if (busy) return;
+          const stamp = loadVersion, owner = memberId;
+          busy = true;
+          button.disabled = true;
+          output.textContent = test ? "Recording simulated return shipment…" : "Saving return tracking…";
+          try {
+            const result = await client.rpc("im_save_return_tracking", {
+              p_return_id: request.id, p_carrier: carrier, p_tracking_number: tracking
+            });
+            if (stamp !== loadVersion || owner !== memberId) return;
+            if (result.error) throw result.error;
+            await loadOrders();
+          } catch (error) {
+            if (stamp === loadVersion && owner === memberId) {
+              output.textContent = error.message || "Unable to save tracking. Please try again.";
+              button.disabled = false;
+            }
+          } finally { busy = false; }
+        }
+        if (test) {
+          if (!configuredTestReturn(request, order) || request.return_tracking_number) return section;
+          const button = node("button", "Simulate Return Shipment (TEST)");
+          button.type = "button";
+          button.addEventListener("click", () => {
+            if (!confirm("Simulate return shipment? No item will be mailed or postage purchased.")) return;
+            save("USPS", "IMTESTRETURN" + order.order_number + "-" + String(request.id).slice(0,8).toUpperCase(), button);
+          });
+          section.append(button, output);
+          return section;
+        }
+        const id = "return-carrier-" + request.id;
+        const carrier = node("select");
+        carrier.id = id;
+        for (const value of ["USPS", "UPS", "FedEx", "Other"]) {
+          const option = node("option", value);
+          option.value = value;
+          carrier.append(option);
+        }
+        carrier.value = request.return_carrier || "USPS";
+        const carrierLabel = node("label", "Shipping carrier"); carrierLabel.htmlFor = id;
+        const tracking = node("input"); tracking.type = "text";
+        tracking.id = "return-tracking-" + request.id;
+        tracking.maxLength = 100; tracking.autocomplete = "off";
+        tracking.value = request.return_tracking_number || "";
+        const trackingLabel = node("label", "Return tracking number"); trackingLabel.htmlFor = tracking.id;
+        const button = node("button", "Save Return Tracking");
+        button.type = "button";
+        button.addEventListener("click", () => {
+          const value = tracking.value.trim().toUpperCase();
+          if (!/^[A-Z0-9 -]{5,100}$/.test(value) || value.startsWith("IMTEST")) {
+            output.textContent = "Enter a valid carrier tracking number."; return;
+          }
+          if (!confirm("Confirm that you have mailed the return. Recording shipment ends return-request cancellation.")) return;
+          save(carrier.value, value, button);
+        });
+        section.append(carrierLabel, carrier, trackingLabel, tracking, button, output);
+        return section;
+      }
       function renderReturnHistory() {
         const host = byId("returnHistory");
         if (!host) return;
@@ -1420,8 +1532,19 @@
           const card = node("article", undefined, "card");
           card.append(
             node("h3", "Order Number: " + (order?.order_number || "Unavailable")),
+            node("p", "Status: " + returnWorkflowLabel(request, order)),
             node("p", "Returned Date: " + (request.received_at ? date(request.received_at) : "Not received")),
           );
+          if (order) {
+            const button = node("button", "View Return Details");
+            button.type = "button";
+            button.addEventListener("click", () => {
+              byId("statusOrderNumber").value = order.order_number;
+              renderReturnStatus();
+              byId("returnStatusSection").scrollIntoView({behavior:"smooth", block:"start"});
+            });
+            card.append(button);
+          }
           host.append(card);
         }
       }
@@ -1457,7 +1580,7 @@
           const state = node("input");
           state.type = "text";
           state.readOnly = true;
-          state.value = returnDisplayStatus(request.status);
+          state.value = returnWorkflowLabel(request, order);
           state.setAttribute("aria-label", "Return Status");
           card.append(state);
           const orderDetails = node("details", undefined, "return-order-details");
@@ -1499,6 +1622,19 @@
           orderSummary.append(totals);
           orderDetails.append(orderSummary);
           card.append(orderDetails);
+          if (request.status === "requested") {
+            const sheet = returnInstructionSheet(request, order);
+            card.append(sheet);
+            if (!isTestReturn(request, order) && String(request.return_address || "").trim()) {
+              const printOutput = node("p"); printOutput.setAttribute("role", "status");
+              const printButton = node("button", "Print Return Instructions");
+              printButton.type = "button";
+              printButton.addEventListener("click", () => printReturnInstructions(sheet, printOutput));
+              card.append(printButton, printOutput);
+            }
+          }
+          if (request.status === "requested" || request.return_tracking_number)
+            card.append(returnShippingControls(request, order));
           const deadline = new Date(request.created_at).getTime() + 24 * 60 * 60 * 1000;
           const period = node("p");
           const output = node("p");
@@ -1758,9 +1894,10 @@
 
           message(
             "returnMessage",
-            "Your return request has been submitted. Contact IM Collections for return shipping instructions. We will update your return status when we receive your items. Refund eligibility will be confirmed after inspection.",
+            "Your return request has been submitted. See Return Status below for shipping instructions. Refund eligibility will be confirmed after inspection.",
           );
 
+          byId("statusOrderNumber").value = byId("returnOrderNumber").value.trim();
           await loadOrders();
         } catch (error) {
           message(

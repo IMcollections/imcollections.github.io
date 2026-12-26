@@ -10,7 +10,7 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black">
 <meta name="apple-mobile-web-app-title" content="IM Collections">
 
-  <title>IM Collections | Style. Tech. Everything You Need.</title>
+  <title>IM Collections | Style. Lifestyle. Everything You Need.</title>
 
   <meta
     name="description"
@@ -2732,7 +2732,7 @@ footer { background:#101010; }
 <a href="Clothing.html">Clothing</a>
 <a href="Shoes.html">Shoes</a>
 <a href="Bags.html">Bags</a>
-      <a href="Accessories.html">Accessories</a>
+      <a href="Accessories.html" onclick="event.preventDefault(); filterProducts('Accessories')">Accessories</a>
 <a href="Toys.html">Toys</a>
 <a href="OpenBox.html">Open Box Deals</a>
         <a href="#sale">Sale</a>
@@ -2825,13 +2825,12 @@ footer { background:#101010; }
           <a href="Register.html">Register</a>
           <a href="refer-a-friend.html">Refer A Friend</a>
  <a href="returns.html">Track Returns</a>
-          <a href="#featured" onclick="filterProducts('Watches')">Shop Watches</a>
+          <a href="#featured" onclick="filterProducts('Accessories')">Shop Accessories</a>
           <a href="#featured" onclick="filterProducts('Clothing')">Shop Clothing</a>
           <a href="#featured" onclick="filterProducts('Shoes')">Shop Shoes</a>
           <a href="#featured" onclick="filterProducts('BestSellers')">Best Sellers</a>
        <a href="#featured" onclick="filterProducts('Sale')">Bundle Items</a>
 <a href="#featured" onclick="filterProducts('OpenBox')">Open Box Deals</a>
-          <a href="#featured" onclick="filterProducts('Vintage')">Vintage Items</a>
 <a href="#featured" onclick="filterProducts('PreOwned')">Pre-Owned</a>
 
         </div>
@@ -2843,12 +2842,11 @@ footer { background:#101010; }
           <a href="orders-returns.html#orders">My Orders</a>
           <a href="returns.html">My Returns</a>
           <a href="refer-a-friend.html">Refer A Friend</a>
-          <a href="#featured" onclick="filterProducts('Accessories')">Shop Watches</a>
+          <a href="#featured" onclick="filterProducts('Accessories')">Shop Accessories</a>
           <a href="#featured" onclick="filterProducts('BestSellers')">Best Sellers</a>
           <a href="#featured" onclick="filterProducts('NewArrivals')">New Arrivals</a>
           <a href="#featured" onclick="filterProducts('Sale')">Bundle Items</a>
 <a href="#featured" onclick="filterProducts('OpenBox')">Open Box Deals</a>
-          <a href="#featured" onclick="filterProducts('Vintage')">Vintage Items</a>
 <a href="#featured" onclick="filterProducts('PreOwned')">Pre-Owned</a>
           <a href="#" id="mobileMenuSignOut">Sign Out</a>
         </div>
@@ -2873,7 +2871,7 @@ footer { background:#101010; }
 
         <h1>
           Style.<br />
-          <span>Tech.</span><br />
+          <span>Lifestyle.</span><br />
           Everything.
         </h1>
 
@@ -2904,7 +2902,7 @@ Shop Women
           <div class="im-filter-field"><label for="imFilterSort">Sort by</label><select id="imFilterSort"><option value="default">Default</option><option value="newest">Newest</option><option value="bestsellers">Best Sellers</option><option value="low">Low to High</option><option value="high">High to Low</option><option value="discount">Discount Price</option><option value="finalsale">Final Sale</option></select></div>
           <div class="im-filter-field"><label for="imFilterSize">Size</label><select id="imFilterSize"><option value="">All available sizes</option></select></div>
           <div class="im-filter-field"><label for="imFilterColor">Color (clothing)</label><select id="imFilterColor"><option value="">All colors</option><option value="Black">Black</option><option value="White">White</option><option value="Gray">Gray</option><option value="Multicolor">Multicolor</option></select></div>
-          <div class="im-filter-field"><label for="imFilterCollection">Item type</label><select id="imFilterCollection"><option value="">All item types</option><option value="vintage">Vintage</option><option value="bundle">Bundle Items</option><option value="preowned">Pre-Owned</option></select></div>
+          <div class="im-filter-field"><label for="imFilterCollection">Item type</label><select id="imFilterCollection"><option value="">All item types</option><option value="bundle">Bundle Items</option><option value="preowned">Pre-Owned</option></select></div>
           <div class="im-filter-field"><label for="imFilterOffers">Shopping deals</label><select id="imFilterOffers"><option value="">All products</option><option value="offers">Make an Offer</option></select></div>
           <div class="im-filter-field"><label for="imFilterBadge">Badge</label><select id="imFilterBadge"><option value="">All badges</option><option value="New">New Arrival</option><option value="Discount Sale">Discount Sale</option><option value="Limited">Limited</option><option value="Best Seller">Best Seller</option><option value="Final Sale">Final Sale</option></select></div>
         </div>
@@ -3079,30 +3077,6 @@ Shop Women
           </div>
         </a>
 
-       <a
-          class="category-card"
-          href="#featured"
-          onclick="event.preventDefault(); filterProducts('Watches')"
-        >
-          <div class="category-visual" data-category="Watches">WATCHES</div>
-          <div class="category-info">
-            <h3>Watches</h3>
-            <span>Discover timepieces</span>
-          </div>
-        </a>
-
-   <a
-          class="category-card"
-          href="#featured"
-          onclick="event.preventDefault(); filterProducts('Vintage')"
-        >
-          <div class="category-visual" data-category="Vintage">Vintage Style</div>
-          <div class="category-info">
-            <h3>Vintage</h3>
-            <span>Retro</span>
-          </div>
-        </a>
-
     </div>
 
   </section>
@@ -3205,12 +3179,7 @@ Shop Women
             Sale
           </button>
 
-     <button
-            class="filter-btn"
-            data-filter="Vintage"
-          >
-            Vintage
-          </button>
+     
 
      <button type="button" class="filter-btn" data-filter="PreOwned">Pre-Owned</button>
 
@@ -3225,6 +3194,10 @@ Shop Women
 
       </div>
 
+      <div id="accessoryBrowse" hidden style="margin:0 0 18px;">
+        <label for="accessoryBrowseSelect" style="display:block;font-weight:600;margin-bottom:8px;">Accessory subcategory</label>
+        <select id="accessoryBrowseSelect" style="padding:12px;border:1px solid #d7d0bf;border-radius:6px;background:#fff;width:100%;max-width:320px;font:inherit;"><option value="">All Accessories</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Other Accessories">Other Accessories</option></select>
+      </div>
       <div class="product-grid" id="productGrid">
         <!-- Products generated by JavaScript -->
       </div>
@@ -3336,7 +3309,6 @@ onclick="filterProducts('Watches')"
         <a href="#featured" data-footer-shop-filter="NewArrivals">New Arrivals</a>
         <a href="#featured" data-footer-shop-filter="BestSellers">Best Sellers</a>
 <a href="#featured" data-footer-shop-filter="Sale">Sale</a>
-<a href="#featured" data-footer-shop-filter="Vintage">Vintage</a>
         <a href="#featured" data-footer-shop-filter="Clothing">Clothing</a>
         <a href="#featured" data-footer-shop-filter="Shoes">Shoes</a>
         <a href="#featured" data-footer-shop-filter="Bags">Bags</a>
@@ -3609,6 +3581,7 @@ onclick="filterProducts('Watches')"
         id: 2,
         name: "Invicta Pro Diver Currentwave Men's Watch - 43mm Steel Gold (30022)",
         category: "Accessories",
+        subcategory: "Watches",
         image: "watch1.jpg",
         price: 59.99,
         oldPrice: 109.99,
@@ -3768,7 +3741,8 @@ async function loadSupabaseProducts() {
           product.name || "Product",
 
         category:
-          product.category || "Accessories",
+          ["watch","watches","jewelry"].includes(String(product.category || "").trim().toLowerCase()) ? "Accessories" : product.category || "Accessories",
+        subcategory: product.subcategory || (["watch","watches"].includes(String(product.category || "").trim().toLowerCase()) ? "Watches" : String(product.category || "").trim().toLowerCase() === "jewelry" ? "Jewelry" : ""),
 
         department:
           product.department || "Unisex",
@@ -4153,6 +4127,11 @@ loadCategoryImages();
     function renderProducts(filter = "All") {
 
       currentFilter = filter;
+      const accessoryBrowse = document.getElementById("accessoryBrowse");
+      const accessorySelection = document.getElementById("accessoryBrowseSelect");
+      accessoryBrowse.hidden = filter !== "Accessories";
+      if (filter !== "Accessories") accessorySelection.value = "";
+      const selectedAccessory = accessorySelection.value;
 
       const filtered = products.filter(product => {
         const dept = String(product.department || "Unisex").toLowerCase();
@@ -4165,7 +4144,6 @@ loadCategoryImages();
           (filter === "BestSellers" && badge === "best seller") ||
           (filter === "Sale" && (["sale","discount sale"].includes(badge) || Number(product.oldPrice) > Number(product.price))) ||
           (filter === "OpenBox" && (cat.includes("openbox") || badge.includes("open box") || String(product.condition || "").trim().toLowerCase() === "open box")) ||
-          (filter === "Vintage" && itemTypeMatches(product, "vintage")) ||
           (filter === "PreOwned" && itemTypeMatches(product, "preowned")) ||
           (filter === "BundleItems" && itemTypeMatches(product, "bundle")) ||
           (filter === "MakeAnOffer" && product.allow_make_offer === true) ||
@@ -4175,7 +4153,7 @@ loadCategoryImages();
           (filter === "Essentials" && ["essentials", "personalaccessories"].includes(cat)) ||
           (filter === "Toys" && ["toys", "toysandhobbies", "toyshobbies"].includes(cat)) ||
           cat === String(filter).toLowerCase().replace(/[^a-z0-9]/g, "");
-        return departmentMatch && categoryMatch;
+        return departmentMatch && categoryMatch && (filter !== "Accessories" || !selectedAccessory || product.subcategory === selectedAccessory);
       });
 
       // Advanced controls combine with the existing category buttons.
@@ -4193,9 +4171,8 @@ loadCategoryImages();
           ...(Array.isArray(product.classifications) ? product.classifications : [])]
           .map(v => String(v || "").toLowerCase().replace(/[–—_]/g, "-").trim());
         const containsLabel = re => labels.some(v => re.test(v));
-        if (chosenType === "vintage") return containsLabel(/\bvintage\b/);
         if (chosenType === "bundle") return containsLabel(/\bbundles?\b|\bbundle items?\b/);
-        if (chosenType === "preowned") return containsLabel(/\bpre[ -]?owned\b|\bsecond[ -]?hand\b|\bused\b/);
+        if (chosenType === "preowned") return containsLabel(/\bpre[ -]?owned\b|\bsecond[ -]?hand\b|\bused\b|\bvintage\b/);
         return true;
       }
       const clothingCategories = ["clothing", "apparel", "clothes"];
@@ -4281,7 +4258,7 @@ loadCategoryImages();
             <div class="product-info">
 
               <div class="product-category">
-                ${product.category}
+                ${product.subcategory ? product.category + " / " + product.subcategory : product.category}
               </div>
 
               <div class="product-name">
@@ -4428,13 +4405,19 @@ loadCategoryImages();
           );
           button.classList.add("active");
 
+          document.getElementById("accessoryBrowseSelect").value = "";
           renderProducts(button.dataset.filter);
 
         });
 
       });
 
+    document.getElementById("accessoryBrowseSelect").addEventListener("change", () => renderProducts("Accessories"));
     function filterProducts(category) {
+      const accessorySelection = document.getElementById("accessoryBrowseSelect");
+      const shopWatches = category === "Watches";
+      if (shopWatches) category = "Accessories";
+      accessorySelection.value = shopWatches ? "Watches" : "";
       // A category tile opens its own complete product collection under the tiles.
       currentDepartment = "All";
       heroActiveDepartment = null;
@@ -4458,7 +4441,7 @@ loadCategoryImages();
       const names = {
         Bags: "Bags",
         Accessories: "Accessories", Shoes: "Shoes", Clothing: "Clothing",
-        Toys: "Toys & Hobbies", Watches: "Watches", Vintage: "Vintage Items",
+        Toys: "Toys & Hobbies", Watches: "Watches",
         Essentials: "Essentials", OpenBox: "Open Box", NewArrivals: "New Arrivals",
         BestSellers: "Best Sellers", Sale: "Sale", PreOwned: "Pre-Owned", BundleItems: "Bundle Items"
       };
@@ -5175,7 +5158,7 @@ localStorage.setItem(
 
       document.getElementById("modalCategory")
         .textContent =
-          product.category;
+          product.subcategory ? product.category + " / " + product.subcategory : product.category;
 
       document.getElementById("modalName")
         .textContent =
@@ -5488,7 +5471,7 @@ localStorage.setItem(
               <div class="product-info">
 
                 <div class="product-category">
-                  ${product.category}
+                  ${product.subcategory ? product.category + " / " + product.subcategory : product.category}
                 </div>
 
                 <div class="product-name">
@@ -5614,7 +5597,9 @@ localStorage.setItem(
        INITIALIZE
        ======================================================== */
 
-    loadSupabaseProducts();
+    loadSupabaseProducts().then(() => {
+      if (new URLSearchParams(location.search).get("collection") === "Accessories") filterProducts("Accessories");
+    });
 updateCart();
 // Register IM Collections service worker
 if ("serviceWorker" in navigator) {
@@ -5791,7 +5776,7 @@ updateAccountLinks();
   if (!client) return;
   const categorySlots = {
     bags:'Bags', accessories:'Accessories',
-    shoes:'Shoes', clothing:'Clothing', toys:'Toys', vintage:'Vintage', watches:'Watches'
+    shoes:'Shoes', clothing:'Clothing', toys:'Toys'
   };
   function startSlideshow(element, urls, mode, autoAdvance = true) {
     if (!element || !urls.length) return;

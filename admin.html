@@ -392,7 +392,6 @@
           <option value="Shoes">Shoes</option>
           <option value="Clothing">Clothing</option>
           <option value="Apparel">Apparel</option>
-          <option value="Electronics">Gadgets / Electronics</option>
           <option value="Accessories">Accessories</option>
           <option value="Toys">Toys</option>
           <option value="Open Box">Open Box</option>
@@ -943,6 +942,10 @@ async function uploadImage(file) {
 ========================= */
 let editingProductId = null;
 let editingProductStatus = "available";
+function isRetiredElectronics(category) {
+  return ["electronics","electronicstech","gadgetselectronics","gadgets","gadgetsandelectronics","electronicsandtech"]
+    .includes(String(category || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
 let editingVariantTracked = false;
 saveButton.addEventListener(
   "click",
@@ -1019,6 +1022,11 @@ saveButton.addEventListener(
 
     if (!category) {
       showError("Please select a category.");
+      return;
+    }
+
+    if (isRetiredElectronics(category) && (!editingProductId || quantity > 0)) {
+      showError("Electronics is a retired category. It cannot be used for new or in-stock listings.");
       return;
     }
 
@@ -1486,7 +1494,15 @@ editingProductId = id;
   document.getElementById("price").value = data.price || "";
   document.getElementById("description").value = data.description || "";
 document.getElementById("oldPrice").value = data.old_price || "";
-document.getElementById("category").value = data.category || "";
+const categorySelect = document.getElementById("category");
+categorySelect.querySelector('option[data-retired-category]')?.remove();
+if (isRetiredElectronics(data.category)) {
+  const legacyOption = new Option("Electronics (retired — historical listing)", data.category, true, true);
+  legacyOption.hidden = true;
+  legacyOption.dataset.retiredCategory = "true";
+  categorySelect.add(legacyOption);
+}
+categorySelect.value = data.category || "";
 document.getElementById("department").value = ["Men", "Women", "Unisex"].includes(data.department) ? data.department : "Unisex";
 setAdminClassifications(Array.isArray(data.classifications) && data.classifications.length ? data.classifications : (data.item_type ? [data.item_type] : []));
 setAdminColors(data.color || "");
@@ -1588,10 +1604,10 @@ function updateBundleTotal() {
 }
 async function refreshBundleCatalog() {
   const { data, error } = await supabaseClient.from('products')
-    .select('id,name,price,quantity,image_urls,bundle_items').order('id',{ascending:false});
+    .select('id,name,price,quantity,image_urls,bundle_items,category').order('id',{ascending:false});
   if (error) { bundleListElement.textContent = 'Could not load products: ' + error.message; return; }
   bundleCatalog = (data || []).filter(product =>
-    Number(product.quantity) > 0 && (!Array.isArray(product.bundle_items) || product.bundle_items.length === 0));
+    !isRetiredElectronics(product.category) && Number(product.quantity) > 0 && (!Array.isArray(product.bundle_items) || product.bundle_items.length === 0));
   for (const id of bundleSelection.keys()) {
     if (!bundleCatalog.some(p => Number(p.id) === id)) bundleSelection.delete(id);
   }

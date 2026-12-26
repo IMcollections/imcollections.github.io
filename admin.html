@@ -400,7 +400,8 @@
 
       <div id="accessorySubcategoryField" hidden>
         <label for="accessorySubcategory">Accessory Subcategory</label>
-        <select id="accessorySubcategory" disabled><option value="">Select Subcategory</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Other Accessories">Other Accessories</option></select>
+        <select id="accessorySubcategory" disabled><option value="">Select Subcategory</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Makeup &amp; Cosmetics">Makeup &amp; Cosmetics</option><option value="Skincare &amp; Personal Care">Skincare &amp; Personal Care</option><option value="Other Accessories">Other Accessories</option></select>
+        <p id="beautyFinalSaleHelp" class="size-help" hidden>Makeup, cosmetics, skincare and personal care are listed under Women and marked Final Sale (no voluntary returns).</p>
       </div>
 
       <div>
@@ -807,6 +808,30 @@ function setAdminColors(value) {
     !known.has(color.toLowerCase()) && !(color.toLowerCase() === "grey" && known.has("gray"))
   ).join(", ");
 }
+function isBeautyAccessory(subcategory) {
+  return ["Makeup & Cosmetics", "Skincare & Personal Care"].includes(subcategory);
+}
+let beautyPreviousSelections = null;
+function updateBeautyAccessoryRules(restorePrevious = true) {
+  const active = document.getElementById("category").value === "Accessories" &&
+    isBeautyAccessory(document.getElementById("accessorySubcategory").value);
+  const dept = document.getElementById("department");
+  const badge = document.getElementById("badge");
+  document.getElementById("beautyFinalSaleHelp").hidden = !active;
+  if (active) {
+    if (!beautyPreviousSelections) beautyPreviousSelections = {department: dept.value, badge: badge.value};
+    dept.value = "Women";
+    badge.value = "Final Sale";
+  } else if (beautyPreviousSelections) {
+    if (restorePrevious) {
+      dept.value = beautyPreviousSelections.department;
+      badge.value = beautyPreviousSelections.badge;
+    }
+    beautyPreviousSelections = null;
+  }
+  dept.disabled = active;
+  badge.disabled = active;
+}
 function updateAccessorySubcategory(value) {
   const active = document.getElementById("category").value === "Accessories";
   const select = document.getElementById("accessorySubcategory");
@@ -818,9 +843,11 @@ function updateAccessorySubcategory(value) {
 updateAccessorySubcategory();
 document.getElementById("category").addEventListener("change", () => {
   updateAccessorySubcategory();
+  updateBeautyAccessoryRules();
   renderAdminSizes();
   
 });
+document.getElementById("accessorySubcategory").addEventListener("change", () => updateBeautyAccessoryRules());
 document.getElementById("size").addEventListener("change", renderAdminSizes);
 renderAdminSizes();
 
@@ -988,6 +1015,7 @@ saveButton.addEventListener(
         .value;
 
     const subcategory = category === "Accessories" ? document.getElementById("accessorySubcategory").value : "";
+    const beautyFinalSale = isBeautyAccessory(subcategory);
 
     const size =
       document
@@ -1124,7 +1152,7 @@ saveButton.addEventListener(
         category: category,
         subcategory: subcategory || null,
 
-        department: document.getElementById("department").value,
+        department: beautyFinalSale ? "Women" : document.getElementById("department").value,
         classifications: [...getAdminClassifications(), ...(quantity === 0 && editingProductStatus === "sold" ? ["Sold"] : quantity === 0 && editingProductStatus === "soldout" ? ["Sold Out"] : [])],
         item_type: getAdminClassifications()[0] || null,
         color: getAdminColors() || null,
@@ -1138,7 +1166,7 @@ saveButton.addEventListener(
         quantity: quantity,
 
         badge:
-          badge || null,
+          beautyFinalSale ? "Final Sale" : (badge || null),
 
         description:
           description || null,
@@ -1255,6 +1283,7 @@ function resetForm() {
     .getElementById("category")
     .value = "";
   updateAccessorySubcategory();
+  updateBeautyAccessoryRules(false);
 
   document.getElementById("department").value = "Unisex";
   setAdminClassifications([]);
@@ -1548,6 +1577,8 @@ document.getElementById("condition").value = legacyFinalSale ? "" : (data.condit
    document.getElementById(fieldId).value = data[column] ?? "";
  });
 document.getElementById("badge").value = legacyFinalSale ? "Final Sale" : (data.badge === "New Arrival" ? "New" : (data.badge || ""));
+beautyPreviousSelections = null;
+updateBeautyAccessoryRules(false);
 document.getElementById("featured").checked = data.featured || false;
 document.getElementById("allowMakeOffer").checked = data.allow_make_offer === true;
 selectedImages = [];

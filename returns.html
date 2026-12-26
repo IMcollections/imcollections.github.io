@@ -315,6 +315,11 @@
         width: 85px;
       }
 
+      .return-reason {grid-column:2 / -1;min-width:0;display:grid;gap:8px;}
+      .return-reason[hidden],.return-reason [hidden]{display:none!important;}
+      .return-reason select,.return-reason textarea {width:100%;box-sizing:border-box;font:inherit;padding:10px;border:1px solid #aaa;border-radius:6px;background:white;}
+      .return-reason textarea {resize:vertical;}
+      @media(max-width:420px){.return-reason{grid-column:1 / -1;}}
       [hidden] {
         display: none !important;
       }
@@ -673,14 +678,14 @@
             <ol>
               <li>Request a return within 30 days after receiving your item.</li>
               <li>Enter your Order Number and Collector ID exactly as shown in your account and order details.</li>
-              <li>Select the item or items and quantities you want to return. You may select one item or all eligible items in your order; no reason is required.</li>
+              <li>Select the item or items and quantities you want to return. You may select one item or all eligible items in your order. Select a reason for each item; if you choose Other, explain the reason.</li>
               <li>Tap <strong>Submit Return Request</strong>. Use Return Status to look up your submitted request. A submitted request does not confirm refund eligibility.</li>
               <li>Include your proof of purchase or buyer details (name, checkout email, Collector ID or Order Number) inside the package.</li>
               <li>Purchase and print a shipping label from the shipping company you choose. You pay the return shipping cost for a voluntary return. Keep your shipping receipt and tracking number after mailing.</li>
             </ol>
             <p>Items must be in the condition received: unworn, unwashed, with tags and original packaging where applicable.</p>
             <p><strong>Final Sale items cannot be returned</strong> for a voluntary return. Custom or personalized products, personal care accessories such as beauty products, hazardous materials, flammable liquids, and gases are also excluded from voluntary returns. Legal rights for defective, incorrect, or misrepresented items still apply.</p>
-            <p>Review the <a href="return-policy.html">Returns &amp; Refunds Policy</a> before submitting.</p>
+            <p>Final-sale items identified before purchase are not eligible for voluntary returns. For damaged, defective, incorrect or misrepresented items, contact IM Collections before mailing anything. Review the <a href="return-policy.html">Returns &amp; Refunds Policy</a> before submitting.</p>
             <h3>How to Cancel a Return</h3>
             <p>Open Return Status, enter your Order Number, tap <strong>Status</strong>, then tap <strong>Cancel Return Request</strong>, and confirm you have not mailed the items. You can cancel within 24 hours after submitting your request, as long as shipment has not been recorded and the items have not been received. If you have already mailed the package, contact IM Collections for help. Cancelling a return does not cancel your purchase. You may request eligible items again.</p>
             <p class="return-note">Your printable return instructions include the address; the shipping company sells and prints the postage label.</p>
@@ -928,12 +933,28 @@
           qty.value = "1";
           qty.disabled = true;
           qty.setAttribute("aria-label", "Return quantity for " + (item.name || "item"));
-          check.addEventListener("change", () => {
-            qty.disabled = !check.checked || check.disabled;
+          const reasonFields = node("div", undefined, "return-reason");
+          const reason = node("select"); reason.id = "return-reason-" + index; reason.disabled = true;
+          const reasonLabel = node("label", "Return reason (required)"); reasonLabel.htmlFor = reason.id;
+          const placeholder = node("option", "Select a reason"); placeholder.value = ""; reason.append(placeholder);
+          for (const value of ["Wrong size or fit","Wrong item or color received","Damaged or defective item","Item not as described","Changed my mind","Ordered by mistake","Other"]) {
+            const option = node("option", value); option.value = value; reason.append(option);
+          }
+          const details = node("textarea"); details.id = "return-reason-details-" + index; details.maxLength = 300; details.rows = 3; details.disabled = true; details.hidden = true;
+          const detailsLabel = node("label", "State your reason (required)"); detailsLabel.htmlFor = details.id; detailsLabel.hidden = true;
+          reasonFields.append(reasonLabel, reason, detailsLabel, details); reasonFields.hidden = true;
+          const syncReason = () => {
+            const active = check.checked && !check.disabled;
+            qty.disabled = !active; reason.disabled = !active; reason.required = active; reasonFields.hidden = !active;
+            const other = active && reason.value === "Other";
+            details.disabled = !other; details.required = other; details.hidden = !other; detailsLabel.hidden = !other;
             returnRequestKey = null;
-          });
+          };
+          check.addEventListener("change", syncReason);
+          reason.addEventListener("change", syncReason);
+          details.addEventListener("input", () => { returnRequestKey = null; });
           qty.addEventListener("input", () => { returnRequestKey = null; });
-          row.append(check, label, qty);
+          row.append(check, label, qty, reasonFields);
           choices.append(row);
         });
         byId("returnItems").hidden = false;
@@ -941,7 +962,7 @@
         byId("returnButton").disabled = !available;
         reviewedReturnOrder = available ? order.order_number : null;
         byId("returnSelectionNote").textContent = available
-          ? "Choose one, several, or all eligible items and quantities, then tap Confirm Return Request."
+          ? "Choose the items and quantities, select a return reason for each, then tap Confirm Return Request. Customers pay return postage for voluntary returns."
           : (order.status === "cancelled" ? "Cancelled orders cannot be returned." :
              !eligibleStatus ? "Your purchased items are shown above. Returns are available after an order has shipped. No return request has been submitted." :
              "All items already have a return request. You can cancel an unshipped request in Return History, or contact us to change a shipped request.");
@@ -963,10 +984,11 @@
           ) {
             throw new Error("Choose a valid whole-number return quantity.");
           }
-          selected.push({
-            line_index: Number(check.dataset.lineIndex),
-            quantity: value,
-          });
+          const reason = row.querySelector("select")?.value || "";
+          const details = reason === "Other" ? (row.querySelector("textarea")?.value || "").trim() : "";
+          if (!["Wrong size or fit","Wrong item or color received","Damaged or defective item","Item not as described","Changed my mind","Ordered by mistake","Other"].includes(reason)) throw new Error("Select a return reason for every chosen item.");
+          if (reason === "Other" && (!details || details.length > 300)) throw new Error("State your return reason (up to 300 characters).");
+          selected.push({line_index: Number(check.dataset.lineIndex), quantity: value, reason, reason_detail: details});
         }
         if (!selected.length)
           throw new Error("Select at least one item to return.");
@@ -1622,6 +1644,11 @@
           orderSummary.append(totals);
           orderDetails.append(orderSummary);
           card.append(orderDetails);
+          if (Array.isArray(request.items)) {
+            const reasonSummary = node("section"); reasonSummary.append(node("h3", "Return Reasons"));
+            for (const item of request.items) reasonSummary.append(node("p", (item.name || "Item") + ": " + (item.reason || "Not recorded") + (item.reason_detail ? " — " + item.reason_detail : "")));
+            card.append(reasonSummary);
+          }
           if (request.status === "requested") {
             const sheet = returnInstructionSheet(request, order);
             card.append(sheet);

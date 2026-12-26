@@ -400,7 +400,7 @@
 
       <div id="accessorySubcategoryField" hidden>
         <label for="accessorySubcategory">Accessory Subcategory</label>
-        <select id="accessorySubcategory" disabled><option value="">Select Subcategory</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Makeup &amp; Cosmetics">Makeup &amp; Cosmetics</option><option value="Skincare &amp; Personal Care">Skincare &amp; Personal Care</option><option value="Other Accessories">Other Accessories</option></select>
+        <select id="accessorySubcategory" disabled><option value="">Select Subcategory</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Makeup &amp; Cosmetics">Makeup &amp; Cosmetics</option><option value="Skincare &amp; Personal Care">Skincare &amp; Personal Care</option><option value="Ties &amp; Bow Ties">Ties &amp; Bow Ties</option><option value="Cufflinks &amp; Tie Clips">Cufflinks &amp; Tie Clips</option><option value="Men's Grooming &amp; Personal Care">Men's Grooming &amp; Personal Care</option><option value="Other Accessories">Other Accessories</option></select>
         <p id="beautyFinalSaleHelp" class="size-help" hidden>Makeup, cosmetics, skincare and personal care are listed under Women and marked Final Sale (no voluntary returns).</p>
       </div>
 
@@ -808,19 +808,27 @@ function setAdminColors(value) {
     !known.has(color.toLowerCase()) && !(color.toLowerCase() === "grey" && known.has("gray"))
   ).join(", ");
 }
+function beautyAccessoryDepartment(subcategory) {
+  if (subcategory === "Men's Grooming & Personal Care") return "Men";
+  if (["Makeup & Cosmetics", "Skincare & Personal Care"].includes(subcategory)) return "Women";
+  return null;
+}
 function isBeautyAccessory(subcategory) {
-  return ["Makeup & Cosmetics", "Skincare & Personal Care"].includes(subcategory);
+  return Boolean(beautyAccessoryDepartment(subcategory));
 }
 let beautyPreviousSelections = null;
 function updateBeautyAccessoryRules(restorePrevious = true) {
-  const active = document.getElementById("category").value === "Accessories" &&
-    isBeautyAccessory(document.getElementById("accessorySubcategory").value);
+  const beautyDepartment = document.getElementById("category").value === "Accessories" ?
+    beautyAccessoryDepartment(document.getElementById("accessorySubcategory").value) : null;
+  const active = Boolean(beautyDepartment);
   const dept = document.getElementById("department");
   const badge = document.getElementById("badge");
-  document.getElementById("beautyFinalSaleHelp").hidden = !active;
+  const help = document.getElementById("beautyFinalSaleHelp");
+  help.hidden = !active;
+  if (active) help.textContent = "This personal care category is listed under " + beautyDepartment + " and marked Final Sale (no voluntary returns).";
   if (active) {
     if (!beautyPreviousSelections) beautyPreviousSelections = {department: dept.value, badge: badge.value};
-    dept.value = "Women";
+    dept.value = beautyDepartment;
     badge.value = "Final Sale";
   } else if (beautyPreviousSelections) {
     if (restorePrevious) {
@@ -1152,7 +1160,7 @@ saveButton.addEventListener(
         category: category,
         subcategory: subcategory || null,
 
-        department: beautyFinalSale ? "Women" : document.getElementById("department").value,
+        department: beautyFinalSale ? beautyAccessoryDepartment(subcategory) : document.getElementById("department").value,
         classifications: [...getAdminClassifications(), ...(quantity === 0 && editingProductStatus === "sold" ? ["Sold"] : quantity === 0 && editingProductStatus === "soldout" ? ["Sold Out"] : [])],
         item_type: getAdminClassifications()[0] || null,
         color: getAdminColors() || null,

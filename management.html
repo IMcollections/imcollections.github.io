@@ -303,7 +303,7 @@ async function renderSection(name){
     let items=value||[];
     if(typeof items==='string'){try{items=JSON.parse(items)}catch{return safe(items.slice(0,100))}}
     if(!Array.isArray(items))return '—';
-    return items.map(x=>safe((x.name||x.product_name||'Product')+(x.size?' · '+x.size:'')+(x.color?' / '+x.color:'')+(x.quantity?' × '+x.quantity:''))).join('<br>')||'—';
+    return items.map(x=>'<div>'+safe((x.name||x.product_name||'Product')+(x.size?' · '+x.size:'')+(x.color?' / '+x.color:'')+(x.quantity?' × '+x.quantity:''))+'<br><span class="small">Reason: '+safe(x.reason||'Not recorded')+(x.reason_detail?' — '+safe(x.reason_detail):'')+'</span></div>').join('<br>')||'—';
   };
   body.innerHTML=panel('Return requests',`<div class="toolbar"><input id="returnSearch" placeholder="Search order number or customer email" aria-label="Search returns"><select id="returnFilter" aria-label="Filter return status"><option value="">All statuses</option><option value="requested">Requested / Shipped</option><option value="received">Received</option><option value="approved">Approved</option><option value="declined">Declined</option><option value="refunded">Refunded</option><option value="cancelled">Cancelled</option></select><button class="secondary" id="returnRefresh">Refresh returns</button></div><p id="returnMessage" role="status" class="status"></p><div id="returnTable"></div><p class="small">Receiving and inspection do not issue refunds or change inventory or rewards. Test shipments are simulated only. Refund processing is not enabled here until provider verification and return adjustments are connected.</p>`)+panel('Order cancellations & refunds','<div id="cancellationAudit"></div>');
   let busy=false;

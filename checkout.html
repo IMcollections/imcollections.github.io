@@ -2006,7 +2006,14 @@ function stripeCartSnapshot(delivery) {
     promoCode:appliedPromoCode,useReferralRewards,
     email:delivery.email,shippingAddress:delivery.shippingAddress,savedPaymentMethodId:selectedSavedCardId});
 }
+function isRetiredElectronics(category) {
+  return ["electronics","electronicstech","gadgetselectronics","gadgets","gadgetsandelectronics","electronicsandtech"]
+    .includes(String(category || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
+}
 async function verifyCheckoutInventory() {
+  if (checkoutCart.some(item => isRetiredElectronics(item.category))) {
+    throw Error("Electronics are no longer sold. Remove discontinued items from your cart before payment.");
+  }
   const quantities = new Map();
   for (const item of checkoutCart) {
     const id = checkoutCatalogId(item);
@@ -2016,7 +2023,7 @@ async function verifyCheckoutInventory() {
     quantities.set(id, (quantities.get(id) || 0) + quantity);
   }
   const {data, error} = await supabaseClient.from("products")
-    .select("id,name,quantity,variant_availability").in("id", [...quantities.keys()]);
+    .select("id,name,quantity,variant_availability,category").in("id", [...quantities.keys()]);
   if (error || !Array.isArray(data)) throw Error("Inventory could not be verified. Please try again; no payment was confirmed.");
   for (const item of checkoutCart) {
     const product=data.find(p=>Number(p.id)===checkoutCatalogId(item));
@@ -2025,6 +2032,7 @@ async function verifyCheckoutInventory() {
   }
   for (const [id, quantity] of quantities) {
     const product = data.find(p => Number(p.id) === id);
+    if (isRetiredElectronics(product?.category)) throw Error("This product is no longer offered. Remove it before payment.");
     const stock = Number(product?.quantity);
     if (!product || product.quantity == null || !Number.isFinite(stock) || stock < quantity)
       throw Error((product?.name || "A product") + " is sold or has insufficient stock. Update your cart before payment.");

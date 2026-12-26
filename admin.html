@@ -388,7 +388,6 @@
         <select id="category">
           <option value="">Select Category</option>
           <option value="Bags">Bags</option>
-          <option value="Watches">Watches</option>
           <option value="Shoes">Shoes</option>
           <option value="Clothing">Clothing</option>
           <option value="Apparel">Apparel</option>
@@ -396,8 +395,12 @@
           <option value="Toys">Toys</option>
           <option value="Open Box">Open Box</option>
           <option value="Essentials">Essentials</option>
-          <option value="Vintage">Vintage Items</option>
         </select>
+      </div>
+
+      <div id="accessorySubcategoryField" hidden>
+        <label for="accessorySubcategory">Accessory Subcategory</label>
+        <select id="accessorySubcategory" disabled><option value="">Select Subcategory</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Other Accessories">Other Accessories</option></select>
       </div>
 
       <div>
@@ -413,7 +416,6 @@
         <label>Additional Classifications (choose any that apply)</label>
         <p class="size-help">Keep your main Category above. A product can also appear under any selected collections.</p>
         <div class="admin-color-options" role="group" aria-label="Additional product classifications">
-          <label><input type="checkbox" name="productClassification" value="Vintage">Vintage</label>
           <label><input type="checkbox" name="productClassification" value="Bundle Items">Bundle Items</label>
           <label><input type="checkbox" name="productClassification" value="Pre-Owned">Pre-Owned</label>
         </div>
@@ -515,7 +517,7 @@
       <!-- Make an Offer is always enabled per listing by the admin; main category remains unchanged. -->
       <div class="full" id="imOfferSettings" style="padding:16px;border:1px solid #e1d4b8;border-radius:12px;background:#fffdf7;">
         <h3 style="margin-bottom:8px">Make an Offer — Selling Options</h3>
-        <p class="size-help">Recommended for Vintage, Pre-Owned, and Open Box. You can also enable offers for an individual product in any other category. Product category and condition remain unchanged.</p>
+        <p class="size-help">Recommended for Pre-Owned and Open Box. You can also enable offers for an individual product in any other category. Product category and condition remain unchanged.</p>
         <div class="checkbox-row">
           <input type="checkbox" id="allowMakeOffer" />
           <label for="allowMakeOffer" style="margin:0">Allow customers to Make an Offer on this product</label>
@@ -805,7 +807,17 @@ function setAdminColors(value) {
     !known.has(color.toLowerCase()) && !(color.toLowerCase() === "grey" && known.has("gray"))
   ).join(", ");
 }
+function updateAccessorySubcategory(value) {
+  const active = document.getElementById("category").value === "Accessories";
+  const select = document.getElementById("accessorySubcategory");
+  document.getElementById("accessorySubcategoryField").hidden = !active;
+  select.disabled = !active;
+  if (!active) select.value = "";
+  else if (value !== undefined) select.value = value;
+}
+updateAccessorySubcategory();
 document.getElementById("category").addEventListener("change", () => {
+  updateAccessorySubcategory();
   renderAdminSizes();
   
 });
@@ -975,6 +987,8 @@ saveButton.addEventListener(
         .getElementById("category")
         .value;
 
+    const subcategory = category === "Accessories" ? document.getElementById("accessorySubcategory").value : "";
+
     const size =
       document
         .getElementById("size")
@@ -1022,6 +1036,12 @@ saveButton.addEventListener(
 
     if (!category) {
       showError("Please select a category.");
+      return;
+    }
+
+    if (category === "Accessories" && !subcategory) {
+      showError("Please select an accessory subcategory.");
+      document.getElementById("accessorySubcategory").focus();
       return;
     }
 
@@ -1102,6 +1122,7 @@ saveButton.addEventListener(
             : null,
 
         category: category,
+        subcategory: subcategory || null,
 
         department: document.getElementById("department").value,
         classifications: [...getAdminClassifications(), ...(quantity === 0 && editingProductStatus === "sold" ? ["Sold"] : quantity === 0 && editingProductStatus === "soldout" ? ["Sold Out"] : [])],
@@ -1233,6 +1254,7 @@ function resetForm() {
   document
     .getElementById("category")
     .value = "";
+  updateAccessorySubcategory();
 
   document.getElementById("department").value = "Unisex";
   setAdminClassifications([]);
@@ -1320,7 +1342,7 @@ function renderManagedProducts() {
   }
   const search = manageProductSearch.value.trim().toLowerCase();
   const visible = managedProducts.filter(product => {
-    const fields = [product.name, product.category, product.department, product.size, product.color];
+    const fields = [product.name, product.category, product.subcategory, product.department, product.size, product.color];
     const status = manageProductStatus.value;
     if (status !== "all" && status !== managedProductStatus(product)) return false;
     return !search || fields.filter(value => value != null).join(" ").toLowerCase().includes(search);
@@ -1366,7 +1388,7 @@ function renderManagedProducts() {
     price.textContent = adminPriceFormat.format(Number.isFinite(amount) ? amount : 0);
     const meta = document.createElement("div");
     meta.className = "product-admin-meta";
-    meta.textContent = [product.category || "Other", product.department || "Unisex"].join(" · ");
+    meta.textContent = [product.category || "Other", product.subcategory, product.department || "Unisex"].filter(Boolean).join(" · ");
     const stock = document.createElement("div");
     stock.className = "product-admin-stock";
     const quantity = Number(product.quantity);
@@ -1502,7 +1524,10 @@ if (isRetiredElectronics(data.category)) {
   legacyOption.dataset.retiredCategory = "true";
   categorySelect.add(legacyOption);
 }
-categorySelect.value = data.category || "";
+const legacyCategory = String(data.category || "").trim().toLowerCase();
+const legacyAccessory = ["watch", "watches", "jewelry"].includes(legacyCategory);
+categorySelect.value = legacyAccessory ? "Accessories" : data.category || "";
+updateAccessorySubcategory(legacyAccessory ? (legacyCategory === "jewelry" ? "Jewelry" : "Watches") : (data.subcategory || ""));
 document.getElementById("department").value = ["Men", "Women", "Unisex"].includes(data.department) ? data.department : "Unisex";
 setAdminClassifications(Array.isArray(data.classifications) && data.classifications.length ? data.classifications : (data.item_type ? [data.item_type] : []));
 setAdminColors(data.color || "");

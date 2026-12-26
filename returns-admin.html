@@ -143,6 +143,8 @@
             const url = safeImage(item.image);
             if (url) { const image = node("img"); image.src = url; image.alt = item.name || "Item"; row.append(image); }
             copy.append(node("strong", item.name || "Item"), node("p", "Quantity: " + item.quantity + (item.size ? " — Size: " + item.size : "")));
+            if(item.color) copy.append(node("p", "Color: " + item.color));
+            copy.append(node("p", "Return reason: " + (item.reason || "Not recorded") + (item.reason_detail ? " — " + item.reason_detail : "")));
             row.append(copy); card.append(row);
           }
           if (request.return_address) card.append(node("h3", "Return Address"), node("p", request.return_address, "address"));

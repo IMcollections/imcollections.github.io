@@ -1643,6 +1643,34 @@
       margin: 18px 0 25px;
     }
 
+    .im-product-condition-summary {
+      margin: -8px 0 22px;
+      padding: 12px 14px;
+      border: 1px solid #e3d9c4;
+      border-radius: 8px;
+      background: #faf8f3;
+      font-size: 15px;
+      line-height: 1.5;
+      overflow-wrap: anywhere;
+    }
+
+    .im-product-condition-summary .im-condition-label {
+      color: #80601f;
+      font-weight: 700;
+      margin-right: 6px;
+    }
+
+    .im-product-condition-summary .im-final-sale-notice {
+      margin-top: 9px;
+      color: #982b23;
+      font-size: 14px;
+      line-height: 1.5;
+    }
+
+    .im-product-condition-summary .im-final-sale-notice[hidden] {
+      display: none;
+    }
+
     .modal-price {
       font-size: 23px;
       font-weight: 800;
@@ -3508,6 +3536,10 @@ onclick="filterProducts('Watches')"
         <div id="modalViews" class="product-view-count" aria-live="polite">318 views 👀 on this product</div>
 
         <p id="modalDescription"></p>
+        <div class="im-product-condition-summary">
+          <div><span class="im-condition-label">Condition:</span><span id="modalCondition"></span></div>
+          <div id="modalFinalSale" class="im-final-sale-notice" hidden><strong>Final Sale</strong> — Not eligible for voluntary returns.</div>
+        </div>
         <div id="imProductPackageDetails" class="im-product-package-details" hidden aria-label="Shipping package information"></div>
 
         <div
@@ -4005,6 +4037,21 @@ loadCategoryImages();
     document.querySelectorAll(".department-btn").forEach(button =>
       button.addEventListener("click", () => selectDepartment(button.dataset.department, true))
     );
+
+    function productConditionDetails(product) {
+      const condition = String(product.condition || "").trim();
+      const labels = [condition, product.badge, product.item_type,
+        ...(Array.isArray(product.classifications) ? product.classifications : [])]
+        .map(value => String(value || "").trim().toLowerCase());
+      const finalSale = labels.includes("final sale");
+      const preOwned = labels.some(value => /^(pre[ -]?owned|second[ -]?hand|used)$/.test(value));
+      return {
+        conditionLabel: condition && condition.toLowerCase() !== "final sale"
+          ? condition
+          : (preOwned ? "Pre-Owned" : "Not specified"),
+        finalSale
+      };
+    }
 
     function variantTracked(product){return Array.isArray(product?.variant_availability)&&product.variant_availability.length>0;}
     function variantAvailable(product,size,color){return !variantTracked(product)||product.variant_availability.some(v=>v.size===String(size||"")&&v.color===String(color||"")&&v.status==="available");}
@@ -5185,6 +5232,10 @@ localStorage.setItem(
       document.getElementById("modalDescription")
         .textContent =
           product.description;
+
+      const conditionDetails = productConditionDetails(product);
+      document.getElementById("modalCondition").textContent = conditionDetails.conditionLabel;
+      document.getElementById("modalFinalSale").hidden = !conditionDetails.finalSale;
 
       const packageBox = document.getElementById("imProductPackageDetails");
       const weight = Number(product.shipping_weight_oz);

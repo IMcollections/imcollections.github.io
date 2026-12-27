@@ -2124,6 +2124,12 @@ body { background:#fff; color:var(--editorial-ink); }
 .announcement-message { letter-spacing:1.2px; }
 .header { background:rgba(255,255,255,.98); }
 .header-inner { min-height:82px; }
+@media (min-width:851px) {
+  .header-inner { grid-template-columns:auto minmax(0,1fr) auto; gap:18px; }
+  .desktop-nav { flex-wrap:wrap; gap:6px 16px; }
+  .desktop-nav a { padding:9px 0; }
+  .desktop-nav a::after { bottom:4px; }
+}
 .logo { width:74px; height:74px; }
 /* Full-width, photographic-ready storefront banner. */
 .hero {
@@ -2733,6 +2739,7 @@ footer { background:#101010; }
 <a href="Shoes.html">Shoes</a>
 <a href="Bags.html">Bags</a>
       <a href="Accessories.html" onclick="event.preventDefault(); filterProducts('Accessories')">Accessories</a>
+      <a href="#featured" onclick="event.preventDefault(); filterProducts('Essentials')">Essentials</a>
 <a href="Toys.html">Toys</a>
 <a href="OpenBox.html">Open Box Deals</a>
         <a href="#sale">Sale</a>
@@ -2826,6 +2833,7 @@ footer { background:#101010; }
           <a href="refer-a-friend.html">Refer A Friend</a>
  <a href="returns.html">Track Returns</a>
           <a href="#featured" onclick="filterProducts('Accessories')">Shop Accessories</a>
+          <a href="#featured" onclick="filterProducts('Essentials')">Shop Essentials</a>
           <a href="#featured" onclick="filterProducts('Clothing')">Shop Clothing</a>
           <a href="#featured" onclick="filterProducts('Shoes')">Shop Shoes</a>
           <a href="#featured" onclick="filterProducts('BestSellers')">Best Sellers</a>
@@ -2843,6 +2851,7 @@ footer { background:#101010; }
           <a href="returns.html">My Returns</a>
           <a href="refer-a-friend.html">Refer A Friend</a>
           <a href="#featured" onclick="filterProducts('Accessories')">Shop Accessories</a>
+          <a href="#featured" onclick="filterProducts('Essentials')">Shop Essentials</a>
           <a href="#featured" onclick="filterProducts('BestSellers')">Best Sellers</a>
           <a href="#featured" onclick="filterProducts('NewArrivals')">New Arrivals</a>
           <a href="#featured" onclick="filterProducts('Sale')">Bundle Items</a>
@@ -3011,7 +3020,7 @@ Shop Women
 
         <h2>Shop by Category</h2>
 
-        <p>Explore clothing, technology, everyday essentials, collectibles, and more.</p>
+        <p>Explore clothing, fashion accessories, everyday essentials, collectibles, and more.</p>
 
       </div>
 
@@ -3037,7 +3046,7 @@ Shop Women
           <div class="category-visual" data-category="Accessories">TIME</div>
           <div class="category-info">
             <h3>Accessories</h3>
-            <span>Personal Accessories</span>
+            <span>Fashion Accessories</span>
           </div>
         </a>
 
@@ -3062,6 +3071,18 @@ Shop Women
           <div class="category-info">
             <h3>Clothing</h3>
             <span>Wear your confidence</span>
+          </div>
+        </a>
+
+        <a
+          class="category-card"
+          href="#featured"
+          onclick="event.preventDefault(); filterProducts('Essentials')"
+        >
+          <div class="category-visual" data-category="Essentials">EVERYDAY</div>
+          <div class="category-info">
+            <h3>Essentials</h3>
+            <span>Drinkware &amp; everyday essentials</span>
           </div>
         </a>
 
@@ -3304,7 +3325,7 @@ onclick="filterProducts('Watches')"
     <div class="container footer-main">
       <div class="footer-brand">
         <img src="IM-logo.jpg?v=20261220" alt="IM Collections" />
-        <p>IM Collections when fashion, technology and lifestyle meets savings.</p>
+        <p>IM Collections — where fashion and lifestyle meet savings.</p>
       </div>
       <div class="footer-side footer-side-left">
       <div class="footer-column">
@@ -3317,6 +3338,7 @@ onclick="filterProducts('Watches')"
         <a href="#featured" data-footer-shop-filter="Shoes">Shoes</a>
         <a href="#featured" data-footer-shop-filter="Bags">Bags</a>
         <a href="#featured" data-footer-shop-filter="Accessories">Accessories</a>
+        <a href="#featured" data-footer-shop-filter="Essentials">Essentials</a>
 <a href="#featured" data-footer-shop-filter="Toys">Toys & Hobbies</a>
 <a href="#featured" data-footer-shop-filter="OpenBox">Open Box</a>
 
@@ -3663,6 +3685,7 @@ onclick="filterProducts('Watches')"
 
     const product = products.find(
       item => item.category.toLowerCase() === category.toLowerCase() ||
+        (category === "Essentials" && ["essentials", "personalaccessories"].includes(String(item.category || "").toLowerCase().replace(/[^a-z0-9]/g, ""))) ||
         (category === "Watches" && /\bwatch(es)?\b/i.test(item.name || ""))
     );
 
@@ -5797,7 +5820,7 @@ updateAccountLinks();
   if (!client) return;
   const categorySlots = {
     bags:'Bags', accessories:'Accessories',
-    shoes:'Shoes', clothing:'Clothing', toys:'Toys'
+    shoes:'Shoes', clothing:'Clothing', toys:'Toys', essentials:'Essentials'
   };
   function startSlideshow(element, urls, mode, autoAdvance = true) {
     if (!element || !urls.length) return;

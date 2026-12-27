@@ -355,7 +355,7 @@
     <div class="preview-grid" id="previewGrid"></div>
     <section class="product-video-section">
       <h3>Product Videos (Optional)</h3>
-      <p>Add up to 3 short clips, ideally 5–30 seconds each. MP4 (recommended), MOV (iPhone) or WebM, up to 6 MB per video. MOV playback varies by device; use H.264 MP4 for the widest compatibility. Videos will be publicly viewable on this product.</p>
+      <p>Add up to 3 short clips, ideally 5–30 seconds each. MP4 (recommended), MOV (iPhone) or WebM, up to 20 MB per video. MOV playback varies by device; use H.264 MP4 for the widest compatibility. Videos will be publicly viewable on this product.</p>
       <label for="videoInput">Upload videos</label>
       <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" multiple>
       <p id="videoMessage" role="status" aria-live="polite"></p>
@@ -692,7 +692,7 @@ const videoInput = document.getElementById("videoInput");
 const videoPreviewGrid = document.getElementById("videoPreviewGrid");
 const videoMessage = document.getElementById("videoMessage");
 const MAX_PRODUCT_VIDEOS = 3;
-const MAX_VIDEO_BYTES = 6 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
 let selectedVideos = [];
 let existingVideoUrls = [];
 let videoDraftDirty = false;
@@ -788,7 +788,7 @@ videoInput.addEventListener("change", () => {
       (!genericMime && byExtension && byExtension !== normalizedMime && !(byExtension === "video/quicktime" && normalizedMime === "video/mp4"))) {
       errors.push(file.name+": choose MP4, MOV or WebM."); continue;
     }
-    if (!file.size || file.size > MAX_VIDEO_BYTES) { errors.push(file.name+": file must be between 1 byte and 6 MB."); continue; }
+    if (!file.size || file.size > MAX_VIDEO_BYTES) { errors.push(file.name+": file must be between 1 byte and 20 MB."); continue; }
     selectedVideos.push({file,type,url:URL.createObjectURL(file),uploadedUrl:null});
     added = true;
   }

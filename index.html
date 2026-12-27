@@ -3679,29 +3679,6 @@ onclick="filterProducts('Watches')"
             "A stylish and versatile leather bag for everyday use."
     }
  ];
-    function loadCategoryImages() {
-  document.querySelectorAll(".category-visual[data-category]").forEach(box => {
-    const category = box.dataset.category;
-
-    const product = products.find(
-      item => item.category.toLowerCase() === category.toLowerCase() ||
-        (category === "Essentials" && ["essentials", "personalaccessories"].includes(String(item.category || "").toLowerCase().replace(/[^a-z0-9]/g, ""))) ||
-        (category === "Watches" && /\bwatch(es)?\b/i.test(item.name || ""))
-    );
-
-    if (product && product.image && !box.dataset.managedImage) {
-      box.style.backgroundImage =
-        `linear-gradient(to bottom, rgba(0,0,0,0.05), rgba(0,0,0,0.55)), url("${product.image}")`;
-
-      box.style.backgroundSize = "cover";
-      box.style.backgroundPosition = "center";
-      box.style.backgroundRepeat = "no-repeat";
-      box.textContent = "";
-    }
-  });
-}
-
-// Category fallback runs after Supabase products load.
       /* =======================================================
    SUPABASE PRODUCTS
    ======================================================== */
@@ -3743,7 +3720,7 @@ async function loadSupabaseProducts() {
     );
 
     renderProducts("All");
-    return;
+    return false;
   }
 
   const onlineProducts =
@@ -3852,7 +3829,7 @@ currentDepartment = "All";
 renderProducts("All");
 currentDepartment = heroChosenBeforeLoad;
 buildHeroDepartmentCards();
-loadCategoryImages();
+return true;
 }
    let cart =
   JSON.parse(
@@ -5641,7 +5618,8 @@ localStorage.setItem(
        INITIALIZE
        ======================================================== */
 
-    loadSupabaseProducts().then(() => {
+    const categoryProductsReady = loadSupabaseProducts();
+    categoryProductsReady.then(() => {
       if (new URLSearchParams(location.search).get("collection") === "Accessories") filterProducts("Accessories");
     });
 updateCart();
@@ -5822,9 +5800,33 @@ updateAccountLinks();
     bags:'Bags', accessories:'Accessories',
     shoes:'Shoes', clothing:'Clothing', toys:'Toys', essentials:'Essentials'
   };
+  function validPhotoUrls(urls) {
+    return [...new Set(urls
+      .filter(url => typeof url === 'string' && /^https?:\/\//i.test(url.trim()))
+      .map(url => url.trim()))];
+  }
+
+  function categoryPhotoUrls(category, customUrls, productsReady) {
+    const custom = validPhotoUrls(customUrls);
+    // Two or more curated photos define the complete slideshow.
+    if (custom.length >= 2 || !productsReady) return custom;
+
+    const categoryKey = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const matches = products.filter(item => {
+      const key = categoryKey(item.category);
+      return key === categoryKey(category) ||
+        (category === 'Essentials' && key === 'personalaccessories') ||
+        (category === 'Toys' && ['toyshobbies', 'toysandhobbies'].includes(key));
+    });
+    // Show one main photo per product first, then their additional angles.
+    const primary = matches.map(item => item.image || item.images?.[0]);
+    const additional = matches.flatMap(item => Array.isArray(item.images) ? item.images : []);
+    return validPhotoUrls([...custom, ...primary, ...additional]);
+  }
+
   function startSlideshow(element, urls, mode, autoAdvance = true) {
     if (!element || !urls.length) return;
-    const slides = [...new Set(urls.filter(url => typeof url === 'string' && /^https?:\/\//i.test(url.trim())))];
+    const slides = validPhotoUrls(urls);
     if (!slides.length) return;
 
     // The category's full-size .category-visual covers the tile background.
@@ -5970,16 +5972,10 @@ updateAccountLinks();
 
   async function loadImages(){
     const {data,error}=await client.from('site_design_images').select('slot,image_url,image_urls');
-    if(error){console.warn('Design image loading failed:',error.message);return;}
+    if(error) console.warn('Design image loading failed:',error.message);
     const lists=new Map((data||[]).map(row=>[
       row.slot,Array.isArray(row.image_urls)&&row.image_urls.length ? row.image_urls : (row.image_url?[row.image_url]:[])
     ]));
-    for(const [slot,category] of Object.entries(categorySlots)){
-      const visual=[...document.querySelectorAll('.category-visual[data-category]')].find(el=>el.dataset.category===category);
-      const tile=visual?.closest('.category-card');
-      const urls=lists.get(slot)||[];
-      if(tile && urls.length){startSlideshow(tile,urls,'category');if(visual) visual.textContent='';}
-    }
     const mobile=matchMedia('(max-width:650px)').matches;
     const selectedHero=mobile?'hero-mobile':'hero-desktop';
     const hero=lists.get(selectedHero)||[];
@@ -5987,6 +5983,16 @@ updateAccountLinks();
     if(hero.some(url=>/^https?:\/\//i.test(url))||fallback.length)startHeroCarousel(hero.some(url=>/^https?:\/\//i.test(url))?hero:fallback);
     const promo=lists.get('promo')||[];
     if(promo.length)startSlideshow(document.querySelector('.promo-visual'),promo,'promo', !promo.includes('im-promo-mode:swipe-only'));
+
+    // Wait for both design records and storefront products so that each tile
+    // gets one slideshow, regardless of which request finishes first.
+    const productsReady = await categoryProductsReady.catch(() => false);
+    for(const [slot,category] of Object.entries(categorySlots)){
+      const visual=[...document.querySelectorAll('.category-visual[data-category]')].find(el=>el.dataset.category===category);
+      const tile=visual?.closest('.category-card');
+      const urls=categoryPhotoUrls(category,lists.get(slot)||[],productsReady);
+      if(tile && urls.length) startSlideshow(tile,urls,'category');
+    }
   }
   loadImages();
 })();

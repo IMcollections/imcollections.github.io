@@ -407,14 +407,14 @@
           <option value="Clothing">Clothing</option>
           <option value="Apparel">Apparel</option>
           <option value="Accessories">Accessories</option>
-          <option value="Toys">Toys</option>
+          <option value="Toys">Toys &amp; Hobbies</option>
           <option value="Open Box">Open Box</option>
           <option value="Essentials">Essentials</option>
         </select>
       </div>
 
       <div id="accessorySubcategoryField" hidden>
-        <label for="accessorySubcategory">Accessory Subcategory</label>
+        <label for="accessorySubcategory" id="productSubcategoryLabel">Subcategory</label>
         <select id="accessorySubcategory" disabled><option value="">Select Subcategory</option><option value="Jewelry">Jewelry</option><option value="Watches">Watches</option><option value="Sunglasses &amp; Eyewear">Sunglasses &amp; Eyewear</option><option value="Hats &amp; Caps">Hats &amp; Caps</option><option value="Belts">Belts</option><option value="Wallets &amp; Cardholders">Wallets &amp; Cardholders</option><option value="Hair Accessories">Hair Accessories</option><option value="Keychains &amp; Charms">Keychains &amp; Charms</option><option value="Makeup &amp; Cosmetics">Makeup &amp; Cosmetics</option><option value="Skincare &amp; Personal Care">Skincare &amp; Personal Care</option><option value="Ties &amp; Bow Ties">Ties &amp; Bow Ties</option><option value="Cufflinks &amp; Tie Clips">Cufflinks &amp; Tie Clips</option><option value="Men's Grooming &amp; Personal Care">Men's Grooming &amp; Personal Care</option><option value="Other Accessories">Other Accessories</option></select>
         <p id="beautyFinalSaleHelp" class="size-help" hidden>Makeup, cosmetics, skincare and personal care are listed under Women and marked Final Sale (no voluntary returns).</p>
       </div>
@@ -981,13 +981,26 @@ function updateBeautyAccessoryRules(restorePrevious = true) {
   dept.disabled = active;
   badge.disabled = active;
 }
+const accessorySubcategoryOptions = Array.from(document.getElementById("accessorySubcategory").options)
+  .map(option => ({value:option.value,label:option.textContent}));
+const productSubcategoryOptions = {
+  Accessories: accessorySubcategoryOptions,
+  Toys: ["", "Gaming", "Electronic Toys", "Collectibles", "Other Toys & Hobbies"].map(value => ({value,label:value || "Select Subcategory (optional)"})),
+  Essentials: ["", "Tech Accessories", "Drinkware", "Other Essentials"].map(value => ({value,label:value || "Select Subcategory (optional)"}))
+};
 function updateAccessorySubcategory(value) {
-  const active = document.getElementById("category").value === "Accessories";
+  const category = document.getElementById("category").value;
+  const options = productSubcategoryOptions[category];
+  const active = Boolean(options);
   const select = document.getElementById("accessorySubcategory");
   document.getElementById("accessorySubcategoryField").hidden = !active;
   select.disabled = !active;
-  if (!active) select.value = "";
-  else if (value !== undefined) select.value = value;
+  document.getElementById("productSubcategoryLabel").textContent = category === "Accessories" ? "Accessory Subcategory" : category === "Toys" ? "Toys & Hobbies Subcategory" : "Essentials Subcategory";
+  select.replaceChildren();
+  if (!active) return;
+  for (const option of options) select.add(new Option(option.label,option.value));
+  if (value && !options.some(option=>option.value===value)) select.add(new Option(value,value));
+  select.value = value || "";
 }
 updateAccessorySubcategory();
 document.getElementById("category").addEventListener("change", () => {
@@ -1163,8 +1176,8 @@ saveButton.addEventListener(
         .getElementById("category")
         .value;
 
-    const subcategory = category === "Accessories" ? document.getElementById("accessorySubcategory").value : "";
-    const beautyFinalSale = isBeautyAccessory(subcategory);
+    const subcategory = productSubcategoryOptions[category] ? document.getElementById("accessorySubcategory").value : "";
+    const beautyFinalSale = category === "Accessories" && isBeautyAccessory(subcategory);
 
     const size =
       document
@@ -1710,7 +1723,9 @@ if (isRetiredElectronics(data.category)) {
 }
 const legacyCategory = String(data.category || "").trim().toLowerCase();
 const legacyAccessory = ["watch", "watches", "jewelry"].includes(legacyCategory);
-categorySelect.value = legacyAccessory ? "Accessories" : data.category || "";
+categorySelect.value = legacyAccessory ? "Accessories" :
+  ["toys & hobbies","toys and hobbies","toyshobbies"].includes(legacyCategory) ? "Toys" :
+  ["personal accessories","personalaccessories"].includes(legacyCategory) ? "Essentials" : data.category || "";
 updateAccessorySubcategory(legacyAccessory ? (legacyCategory === "jewelry" ? "Jewelry" : "Watches") : (data.subcategory || ""));
 document.getElementById("department").value = ["Men", "Women", "Unisex"].includes(data.department) ? data.department : "Unisex";
 setAdminClassifications(Array.isArray(data.classifications) && data.classifications.length ? data.classifications : (data.item_type ? [data.item_type] : []));

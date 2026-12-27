@@ -95,6 +95,13 @@
 
     .preview-card { min-width:0; display:grid; align-content:start; gap:7px; }
     .preview-card img { display:block; }
+    .product-video-section { margin-top:24px; padding-top:18px; border-top:1px solid #ddd; }
+    .product-video-section h3 { margin:0 0 8px; }
+    .product-video-section p { color:#666; font-size:14px; line-height:1.5; }
+    .product-video-section input[type=file] { width:100%; box-sizing:border-box; }
+    #videoMessage { color:#a12929; font-size:14px; }
+    .video-preview { display:block; width:100%; aspect-ratio:4/3; object-fit:contain; background:#111; border-radius:10px; }
+    .video-preview-label { overflow-wrap:anywhere; font-size:13px; color:#555; }
     .preview-remove { width:100%; min-height:44px; padding:8px 12px; border:1px solid #ddd; border-radius:9px; background:#fff; color:#a12929; font:700 14px Arial,sans-serif; cursor:pointer; }
     .preview-remove:hover { background:#fff2f2; border-color:#a12929; }
     .preview-remove:disabled, .product-new-button:disabled { opacity:.5; cursor:not-allowed; }
@@ -346,6 +353,14 @@
     />
 
     <div class="preview-grid" id="previewGrid"></div>
+    <section class="product-video-section">
+      <h3>Product Videos (Optional)</h3>
+      <p>Add up to 3 short clips, ideally 5–30 seconds each. MP4 (recommended) or WebM, up to 6 MB per video. Videos will be publicly viewable on this product.</p>
+      <label for="videoInput">Upload videos</label>
+      <input type="file" id="videoInput" accept="video/mp4,video/webm,.mp4,.webm" multiple>
+      <p id="videoMessage" role="status" aria-live="polite"></p>
+      <div class="preview-grid" id="videoPreviewGrid"></div>
+    </section>
 
   </div>
 
@@ -673,6 +688,118 @@ const message =
 
 let selectedImages = [];
 let existingImageUrls = [];
+const videoInput = document.getElementById("videoInput");
+const videoPreviewGrid = document.getElementById("videoPreviewGrid");
+const videoMessage = document.getElementById("videoMessage");
+const MAX_PRODUCT_VIDEOS = 3;
+const MAX_VIDEO_BYTES = 6 * 1024 * 1024;
+let selectedVideos = [];
+let existingVideoUrls = [];
+let videoDraftDirty = false;
+
+function productVideoUrlValid(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.origin === SUPABASE_URL &&
+      url.pathname.startsWith("/storage/v1/object/public/product-videos/") &&
+      /\.(mp4|webm)$/i.test(url.pathname);
+  } catch { return false; }
+}
+function stopVideoPreviews() {
+  videoPreviewGrid.querySelectorAll("video").forEach(video => {
+    video.pause();
+    video.removeAttribute("src");
+    video.load();
+  });
+}
+function renderVideoPreviews() {
+  stopVideoPreviews();
+  videoPreviewGrid.replaceChildren();
+  const entries = [
+    ...existingVideoUrls.map((url,index) => ({url, label:"Saved video "+(index+1), remove:()=>existingVideoUrls.splice(index,1)})),
+    ...selectedVideos.map((entry,index) => ({url:entry.url, label:entry.file.name, remove:()=>{
+      selectedVideos.splice(index,1);
+      URL.revokeObjectURL(entry.url);
+    }}))
+  ];
+  for (const entry of entries) {
+    const wrapper = document.createElement("div");
+    wrapper.className = "preview-card";
+    const video = document.createElement("video");
+    video.className = "video-preview";
+    video.controls = true;
+    video.playsInline = true;
+    video.preload = "metadata";
+    video.src = entry.url;
+    video.setAttribute("aria-label", entry.label);
+    const label = document.createElement("span");
+    label.className = "video-preview-label";
+    label.textContent = entry.label;
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "preview-remove";
+    button.textContent = "Remove video";
+    button.setAttribute("aria-label","Remove "+entry.label);
+    button.disabled = saveButton.disabled;
+    button.addEventListener("click", () => {
+      if (saveButton.disabled) return;
+      stopVideoPreviews();
+      entry.remove();
+      productDraftDirty = true;
+      videoDraftDirty = true;
+      videoMessage.textContent = "";
+      renderVideoPreviews();
+    });
+    wrapper.append(video,label,button);
+    videoPreviewGrid.append(wrapper);
+  }
+}
+function resetVideoDraft(urls = []) {
+  stopVideoPreviews();
+  for (const entry of selectedVideos) URL.revokeObjectURL(entry.url);
+  selectedVideos = [];
+  existingVideoUrls = Array.isArray(urls) ? urls.filter(productVideoUrlValid).slice(0, MAX_PRODUCT_VIDEOS) : [];
+  videoDraftDirty = false;
+  videoInput.value = "";
+  videoMessage.textContent = "";
+  renderVideoPreviews();
+}
+videoInput.addEventListener("change", () => {
+  if (saveButton.disabled) return;
+  const errors = [];
+  let added = false;
+  for (const file of Array.from(videoInput.files || [])) {
+    if (selectedVideos.length + existingVideoUrls.length >= MAX_PRODUCT_VIDEOS) {
+      errors.push("Maximum 3 videos per product. Remove a video before adding another.");
+      break;
+    }
+    const type = file.type || (/\.mp4$/i.test(file.name) ? "video/mp4" : /\.webm$/i.test(file.name) ? "video/webm" : "");
+    if (!["video/mp4","video/webm"].includes(type)) { errors.push(file.name+": choose MP4 or WebM."); continue; }
+    if (!file.size || file.size > MAX_VIDEO_BYTES) { errors.push(file.name+": file must be between 1 byte and 6 MB."); continue; }
+    selectedVideos.push({file,type,url:URL.createObjectURL(file),uploadedUrl:null});
+    added = true;
+  }
+  videoInput.value = "";
+  videoMessage.textContent = errors.join(" ");
+  if (added) {
+    productDraftDirty = true;
+    videoDraftDirty = true;
+    renderVideoPreviews();
+  }
+});
+async function uploadProductVideo(entry) {
+  if (entry.uploadedUrl) return entry.uploadedUrl;
+  const extension = entry.type === "video/mp4" ? "mp4" : "webm";
+  const path = Date.now()+"-"+crypto.randomUUID()+"."+extension;
+  const bucket = supabaseClient.storage.from("product-videos");
+  const {error} = await bucket.upload(path, entry.file, {contentType:entry.type, cacheControl:"3600", upsert:false});
+  if (error) throw new Error("Video upload failed: "+error.message);
+  const url = bucket.getPublicUrl(path).data.publicUrl;
+  if (!productVideoUrlValid(url)) throw new Error("Video URL could not be verified.");
+  entry.uploadedUrl = url;
+  return url;
+}
 const previewObjectUrls = new Set();
 let productDraftDirty = false;
 let editRequestVersion = 0;
@@ -691,11 +818,13 @@ function setPhotoControlsBusy(busy) {
   newProductButtons.forEach(button=>button.disabled=busy);
   previewGrid.querySelectorAll(".preview-remove").forEach(button=>button.disabled=busy);
   imageInput.disabled=busy;
+  videoInput.disabled=busy;
+  videoPreviewGrid.querySelectorAll(".preview-remove").forEach(button=>button.disabled=busy);
 }
 function goToNewProduct() {
   if (saveButton.disabled) return;
   if ((editingProductId !== null || productDraftDirty) &&
-      !confirm("Return to Add New Product? Unsaved changes and selected photos will be discarded. Your saved product will not change.")) return;
+      !confirm("Return to Add New Product? Unsaved changes and selected photos and videos will be discarded. Your saved product will not change.")) return;
   resetForm();
   message.className="message";
   message.textContent="";
@@ -1142,6 +1271,10 @@ saveButton.addEventListener(
       }
 
 
+      const videoUrls = [...existingVideoUrls];
+      if (selectedVideos.length) saveButton.textContent = "Uploading videos...";
+      for (const entry of selectedVideos) videoUrls.push(await uploadProductVideo(entry));
+
       saveButton.textContent =
         "Saving product...";
 
@@ -1188,7 +1321,8 @@ saveButton.addEventListener(
         package_width_in: shippingMeasurements.packageWidthIn,
         package_height_in: shippingMeasurements.packageHeightIn,
 
-        image_urls: imageUrls
+        image_urls: imageUrls,
+        ...(editingProductId === null || videoDraftDirty ? {video_urls: videoUrls} : {})
 
       };
 
@@ -1331,6 +1465,7 @@ function resetForm() {
   selectedImages = [];
   existingImageUrls = [];
   clearPhotoPreviews();
+  resetVideoDraft();
   setSizeGuide([]);
   renderAdminSizes();
   productDraftDirty=false;
@@ -1593,6 +1728,7 @@ selectedImages = [];
  imageInput.value = "";
  clearPhotoPreviews();
  existingImageUrls=Array.isArray(data.image_urls)?[...data.image_urls]:[];
+ resetVideoDraft(data.video_urls);
  // One preview per stored image; removals affect the draft only until Save Changes.
  existingImageUrls.forEach((url,index)=>{
    addPhotoPreview(url,"saved image "+(index+1),()=>{

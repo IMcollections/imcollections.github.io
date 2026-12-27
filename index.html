@@ -4031,7 +4031,7 @@ return true;
           const url = new URL(value);
           return url.origin === SUPABASE_URL &&
             url.pathname.startsWith("/storage/v1/object/public/product-videos/") &&
-            /\.(mp4|webm)$/i.test(url.pathname);
+            /\.(mp4|webm|mov)$/i.test(url.pathname);
         } catch { return false; }
       }).slice(0,3);
     }
@@ -5027,8 +5027,13 @@ localStorage.setItem(
         video.controls = true;
         video.playsInline = true;
         video.preload = "none";
-        video.src = item.url;
         video.setAttribute("aria-label","Product video "+item.number);
+        video.addEventListener("error", () => {
+          if (hint && video.isConnected && video.hasAttribute("src") && document.getElementById("swipeGalleryVideo") === video) {
+            hint.textContent = "This video cannot play on this device. Use product photos or try another browser.";
+          }
+        });
+        video.src = item.url;
         main.after(video);
       }
       if (hint) hint.textContent = item.type === "video"

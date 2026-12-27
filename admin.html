@@ -355,9 +355,9 @@
     <div class="preview-grid" id="previewGrid"></div>
     <section class="product-video-section">
       <h3>Product Videos (Optional)</h3>
-      <p>Add up to 3 short clips, ideally 5–30 seconds each. MP4 (recommended) or WebM, up to 6 MB per video. Videos will be publicly viewable on this product.</p>
+      <p>Add up to 3 short clips, ideally 5–30 seconds each. MP4 (recommended), MOV (iPhone) or WebM, up to 6 MB per video. MOV playback varies by device; use H.264 MP4 for the widest compatibility. Videos will be publicly viewable on this product.</p>
       <label for="videoInput">Upload videos</label>
-      <input type="file" id="videoInput" accept="video/mp4,video/webm,.mp4,.webm" multiple>
+      <input type="file" id="videoInput" accept="video/mp4,video/webm,video/quicktime,.mp4,.webm,.mov" multiple>
       <p id="videoMessage" role="status" aria-live="polite"></p>
       <div class="preview-grid" id="videoPreviewGrid"></div>
     </section>
@@ -703,7 +703,7 @@ function productVideoUrlValid(value) {
     const url = new URL(value);
     return url.origin === SUPABASE_URL &&
       url.pathname.startsWith("/storage/v1/object/public/product-videos/") &&
-      /\.(mp4|webm)$/i.test(url.pathname);
+      /\.(mp4|webm|mov)$/i.test(url.pathname);
   } catch { return false; }
 }
 function stopVideoPreviews() {
@@ -736,6 +736,10 @@ function renderVideoPreviews() {
     const label = document.createElement("span");
     label.className = "video-preview-label";
     label.textContent = entry.label;
+    video.addEventListener("error", () => {
+      if (!video.isConnected || !video.hasAttribute("src")) return;
+      label.textContent = entry.label + " — Preview unavailable on this device. Try H.264 MP4 for broader compatibility.";
+    });
     const button = document.createElement("button");
     button.type = "button";
     button.className = "preview-remove";
@@ -774,8 +778,16 @@ videoInput.addEventListener("change", () => {
       errors.push("Maximum 3 videos per product. Remove a video before adding another.");
       break;
     }
-    const type = file.type || (/\.mp4$/i.test(file.name) ? "video/mp4" : /\.webm$/i.test(file.name) ? "video/webm" : "");
-    if (!["video/mp4","video/webm"].includes(type)) { errors.push(file.name+": choose MP4 or WebM."); continue; }
+    const mime = String(file.type || "").toLowerCase();
+    const byExtension = /\.mp4$/i.test(file.name) ? "video/mp4" : /\.webm$/i.test(file.name) ? "video/webm" : /\.mov$/i.test(file.name) ? "video/quicktime" : "";
+    const genericMime = !mime || mime === "application/octet-stream";
+    const normalizedMime = mime === "video/x-quicktime" ? "video/quicktime" : mime;
+    const type = byExtension || normalizedMime;
+    if (!["video/mp4","video/webm","video/quicktime"].includes(type) ||
+      (!genericMime && !["video/mp4","video/webm","video/quicktime"].includes(normalizedMime)) ||
+      (!genericMime && byExtension && byExtension !== normalizedMime && !(byExtension === "video/quicktime" && normalizedMime === "video/mp4"))) {
+      errors.push(file.name+": choose MP4, MOV or WebM."); continue;
+    }
     if (!file.size || file.size > MAX_VIDEO_BYTES) { errors.push(file.name+": file must be between 1 byte and 6 MB."); continue; }
     selectedVideos.push({file,type,url:URL.createObjectURL(file),uploadedUrl:null});
     added = true;
@@ -790,7 +802,7 @@ videoInput.addEventListener("change", () => {
 });
 async function uploadProductVideo(entry) {
   if (entry.uploadedUrl) return entry.uploadedUrl;
-  const extension = entry.type === "video/mp4" ? "mp4" : "webm";
+  const extension = entry.type === "video/mp4" ? "mp4" : entry.type === "video/quicktime" ? "mov" : "webm";
   const path = Date.now()+"-"+crypto.randomUUID()+"."+extension;
   const bucket = supabaseClient.storage.from("product-videos");
   const {error} = await bucket.upload(path, entry.file, {contentType:entry.type, cacheControl:"3600", upsert:false});

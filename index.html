@@ -2041,6 +2041,13 @@
     .product-card-media { position: relative; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; cursor: pointer; touch-action: pan-y; user-select: none; -webkit-user-select: none; }
     .product-card-photo { display: block; width: 100%; height: 100%; object-fit: contain; pointer-events: none; -webkit-user-drag: none; }
     .product-card-media .product-art { pointer-events: none; }
+    .product-video-badge { position:absolute; bottom:10px; left:10px; z-index:2; background:rgba(17,17,17,.88); color:#fff; border-radius:3px; padding:6px 9px; font-size:11px; font-weight:700; pointer-events:none; }
+    .swipe-gallery-stage video { display:block; width:100%; height:min(57vh,440px); background:#111; object-fit:contain; }
+    .swipe-gallery-stage #swipeGalleryPhoto[hidden] { display:none!important; }
+    .gallery-media-buttons { display:flex; justify-content:center; flex-wrap:wrap; gap:8px; }
+    .gallery-media-button { min-height:44px; padding:8px 12px; border:1px solid #c3a04e; border-radius:4px; background:white; color:#111; font:700 13px Arial,sans-serif; cursor:pointer; }
+    .gallery-media-button[aria-pressed="true"] { background:#c3a04e; color:#111; }
+    @media(max-width:650px) { .swipe-gallery-stage video { height:min(47vh,360px); } .product-video-badge { left:7px; bottom:7px; } }
     .card-photo-arrow { position: absolute; top: 50%; transform: translateY(-50%); z-index: 4; border: none; background: rgba(255,255,255,.85); color: #111; border-radius: 50%; width: 30px; height: 30px; font-size: 24px; line-height: 24px; display: grid; place-items: center; opacity: 0; }
     .card-photo-arrow.prev { left: 7px; } .card-photo-arrow.next { right: 7px; }
     .product-card-media:hover .card-photo-arrow, .card-photo-arrow:focus-visible { opacity: 1; }
@@ -3758,6 +3765,7 @@ async function loadSupabaseProducts() {
 
         images:
           images,
+        video_urls: Array.isArray(product.video_urls) ? product.video_urls : [],
 
         price:
           Number(product.price) || 0,
@@ -4016,12 +4024,24 @@ return true;
         : (product.image ? [product.image] : []);
     }
 
+    function getProductVideos(product) {
+      return (Array.isArray(product.video_urls) ? product.video_urls : []).filter(value => {
+        if (typeof value !== "string") return false;
+        try {
+          const url = new URL(value);
+          return url.origin === SUPABASE_URL &&
+            url.pathname.startsWith("/storage/v1/object/public/product-videos/") &&
+            /\.(mp4|webm)$/i.test(url.pathname);
+        } catch { return false; }
+      }).slice(0,3);
+    }
     function renderCardPhoto(product) {
       const photos = cardPhotos(product);
       const safeName = String(product.name || "Product").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/"/g, "&quot;");
       return `<div class="product-card-media" data-photo-index="0" data-product-id="${product.id}" role="button" tabindex="0" aria-label="Tap for details; swipe for more photos of ${safeName}">
         ${photos.length ? `<img class="product-card-photo" src="${photos[0]}" alt="${safeName}" loading="lazy" draggable="false">` : `<span class="product-art"><span class="${product.art || ''}"></span></span>`}
         ${photos.length > 1 ? `<button type="button" class="card-photo-arrow prev" aria-label="Previous photo" data-card-direction="-1">‹</button><button type="button" class="card-photo-arrow next" aria-label="Next photo" data-card-direction="1">›</button>` : ''}
+        ${getProductVideos(product).length ? '<span class="product-video-badge">▶ Video</span>' : ''}
       </div>`;
     }
 
@@ -4976,27 +4996,65 @@ localStorage.setItem(
 
 
     // Gallery state is reset every time another product is opened.
-    let activeGalleryImages = [];
+    let activeGalleryMedia = [];
     let activeGalleryIndex = 0;
     let galleryTouchStartX = null;
     let galleryTouchStartY = null;
 
+    function stopGalleryVideo() {
+      const video = document.getElementById("swipeGalleryVideo");
+      if (!video) return;
+      video.pause();
+      video.removeAttribute("src");
+      video.load();
+      video.remove();
+    }
     function showGalleryPhoto(index) {
-      if (!activeGalleryImages.length) return;
-      activeGalleryIndex = (index + activeGalleryImages.length) % activeGalleryImages.length;
+      if (!activeGalleryMedia.length) return;
       const main = document.getElementById("swipeGalleryPhoto");
       if (!main) return;
-      main.src = activeGalleryImages[activeGalleryIndex];
-      main.alt = `Product photo ${activeGalleryIndex + 1} of ${activeGalleryImages.length}`;
-
+      activeGalleryIndex = (index + activeGalleryMedia.length) % activeGalleryMedia.length;
+      const item = activeGalleryMedia[activeGalleryIndex];
+      stopGalleryVideo();
+      main.hidden = item.type === "video";
+      const hint = document.getElementById("galleryMediaHint");
+      if (item.type === "photo") {
+        main.src = item.url;
+        main.alt = "Product photo "+(item.number);
+      } else {
+        const video = document.createElement("video");
+        video.id = "swipeGalleryVideo";
+        video.controls = true;
+        video.playsInline = true;
+        video.preload = "none";
+        video.src = item.url;
+        video.setAttribute("aria-label","Product video "+item.number);
+        main.after(video);
+      }
+      if (hint) hint.textContent = item.type === "video"
+        ? "Tap Play to watch. Use arrows or Photos to browse."
+        : activeGalleryMedia.some(entry=>entry.type==="video")
+          ? "Swipe photos or choose a video below."
+          : "Swipe left or right to view photos";
+      document.querySelectorAll("#modalImage .gallery-media-button").forEach(button => {
+        const selected = button.dataset.galleryIndex === "photos" ? item.type === "photo" : Number(button.dataset.galleryIndex) === activeGalleryIndex;
+        button.setAttribute("aria-pressed", String(selected));
+      });
     }
 
-    function renderSwipeGallery(images, productName, artClass) {
+    function renderSwipeGallery(images, productName, artClass, videoUrls = []) {
       const container = document.getElementById("modalImage");
+      stopGalleryVideo();
       container.replaceChildren();
-      activeGalleryImages = (images || []).filter(url => typeof url === "string" && url.trim());
+      galleryTouchStartX = galleryTouchStartY = null;
+      const photos = (images || []).filter(url => typeof url === "string" && url.trim());
+      const videos = getProductVideos({video_urls:videoUrls});
+      activeGalleryMedia = [
+        ...photos.map((url,i)=>({type:"photo",url,number:i+1})),
+        ...videos.map((url,i)=>({type:"video",url,number:i+1}))
+      ];
       activeGalleryIndex = 0;
-      if (!activeGalleryImages.length) {
+      if (!activeGalleryMedia.length) {
         const art = document.createElement("div");
         art.className = "product-art";
         const shape = document.createElement("div");
@@ -5009,29 +5067,50 @@ localStorage.setItem(
       gallery.className = "swipe-gallery";
       const stage = document.createElement("div");
       stage.className = "swipe-gallery-stage";
-      stage.setAttribute("aria-label", `${productName} product photos; swipe left or right`);
+      stage.setAttribute("aria-label", productName + (videos.length ? " product photos and videos" : " product photos; swipe left or right"));
       const photo = document.createElement("img");
       photo.id = "swipeGalleryPhoto";
       photo.draggable = false;
+      photo.hidden = true;
       stage.append(photo);
       const footer = document.createElement("div");
       footer.className = "swipe-gallery-footer";
-      if (activeGalleryImages.length > 1) {
-        for (const [direction, label, symbol] of [[-1, "Previous photo", "‹"], [1, "Next photo", "›"]]) {
+      if (activeGalleryMedia.length > 1) {
+        for (const [direction, label, symbol] of [[-1, "Previous", "‹"], [1, "Next", "›"]]) {
           const arrow = document.createElement("button");
           arrow.type = "button";
-          arrow.className = `swipe-gallery-arrow ${direction < 0 ? "prev" : "next"}`;
+          arrow.className = "swipe-gallery-arrow "+(direction < 0 ? "prev" : "next");
           arrow.textContent = symbol;
-          arrow.setAttribute("aria-label", label);
+          arrow.setAttribute("aria-label", label + (videos.length ? " media" : " photo"));
           arrow.addEventListener("click", () => showGalleryPhoto(activeGalleryIndex + direction));
           stage.append(arrow);
         }
+      }
+      if (videos.length || photos.length > 1) {
         const hint = document.createElement("span");
-        hint.textContent = "Swipe left or right to view photos";
+        hint.id = "galleryMediaHint";
         footer.append(hint);
       }
+      if (videos.length) {
+        const buttons = document.createElement("div");
+        buttons.className = "gallery-media-buttons";
+        const addButton = (label,key,index) => {
+          const button = document.createElement("button");
+          button.type = "button";
+          button.className = "gallery-media-button";
+          button.textContent = label;
+          button.dataset.galleryIndex = key;
+          button.setAttribute("aria-pressed","false");
+          button.addEventListener("click", () => { if (activeGalleryIndex !== index || key === "photos") showGalleryPhoto(index); });
+          buttons.append(button);
+        };
+        if (photos.length) addButton("Photos","photos",0);
+        videos.forEach((_,i) => addButton(videos.length===1?"▶ Video":"▶ Video "+(i+1),String(photos.length+i),photos.length+i));
+        footer.append(buttons);
+      }
       stage.addEventListener("touchstart", e => {
-        if (e.touches.length !== 1) return;
+        galleryTouchStartX = galleryTouchStartY = null;
+        if (e.touches.length !== 1 || e.target.closest("video,button")) return;
         galleryTouchStartX = e.touches[0].clientX;
         galleryTouchStartY = e.touches[0].clientY;
       }, { passive: true });
@@ -5039,16 +5118,10 @@ localStorage.setItem(
         if (galleryTouchStartX === null || !e.changedTouches.length) return;
         const dx = e.changedTouches[0].clientX - galleryTouchStartX;
         const dy = e.changedTouches[0].clientY - galleryTouchStartY;
-        galleryTouchStartX = null;
-        galleryTouchStartY = null;
-        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) {
-          showGalleryPhoto(activeGalleryIndex + (dx < 0 ? 1 : -1));
-        }
+        galleryTouchStartX = galleryTouchStartY = null;
+        if (Math.abs(dx) > 45 && Math.abs(dx) > Math.abs(dy) * 1.3) showGalleryPhoto(activeGalleryIndex + (dx < 0 ? 1 : -1));
       }, { passive: true });
-      stage.addEventListener("touchcancel", () => {
-        galleryTouchStartX = null;
-        galleryTouchStartY = null;
-      });
+      stage.addEventListener("touchcancel", () => { galleryTouchStartX = galleryTouchStartY = null; });
       gallery.append(stage, footer);
       container.append(gallery);
       showGalleryPhoto(0);
@@ -5056,6 +5129,7 @@ localStorage.setItem(
 
     document.addEventListener("keydown", event => {
       if (!document.getElementById("quickModal").classList.contains("active")) return;
+      if (event.target.closest?.("video,input,select,textarea,button,[contenteditable]")) return;
       if (event.key === "ArrowRight") showGalleryPhoto(activeGalleryIndex + 1);
       if (event.key === "ArrowLeft") showGalleryPhoto(activeGalleryIndex - 1);
     });
@@ -5227,7 +5301,7 @@ localStorage.setItem(
       : [];
 
 // Build a swipeable gallery of every product photo (including Supabase uploads).
-      renderSwipeGallery(galleryImages, product.name, product.art);
+      renderSwipeGallery(galleryImages, product.name, product.art, getProductVideos(product));
 
       const modalWishlist = document.getElementById("modalWishlist");
       modalWishlist.dataset.productId = String(product.id);
@@ -5312,6 +5386,7 @@ localStorage.setItem(
     }
 
     function closeModal() {
+      stopGalleryVideo();
 
       document
         .getElementById("quickModal")

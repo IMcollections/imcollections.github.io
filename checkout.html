@@ -2002,6 +2002,9 @@ function isRetiredElectronics(category) {
   return ["electronics","electronicstech","gadgetselectronics","gadgets","gadgetsandelectronics","electronicsandtech"]
     .includes(String(category || "").toLowerCase().replace(/[^a-z0-9]/g, ""));
 }
+function checkoutIsFinalSale(product) {
+  return [product?.condition,product?.badge,product?.item_type,...(Array.isArray(product?.classifications)?product.classifications:[])].some(v=>String(v||"").trim().toLowerCase()==="final sale");
+}
 async function verifyCheckoutInventory() {
   if (checkoutCart.some(item => isRetiredElectronics(item.category))) {
     throw Error("Electronics are no longer sold. Remove discontinued items from your cart before payment.");
@@ -2015,7 +2018,7 @@ async function verifyCheckoutInventory() {
     quantities.set(id, (quantities.get(id) || 0) + quantity);
   }
   const {data, error} = await supabaseClient.from("products")
-    .select("id,name,quantity,variant_availability,category").in("id", [...quantities.keys()]);
+    .select("id,name,quantity,variant_availability,category,condition,badge,item_type,classifications").in("id", [...quantities.keys()]);
   if (error || !Array.isArray(data)) throw Error("Inventory could not be verified. Please try again; no payment was confirmed.");
   for (const item of checkoutCart) {
     const product=data.find(p=>Number(p.id)===checkoutCatalogId(item));
@@ -2029,6 +2032,11 @@ async function verifyCheckoutInventory() {
     if (!product || product.quantity == null || !Number.isFinite(stock) || stock < quantity)
       throw Error((product?.name || "A product") + " is sold or has insufficient stock. Update your cart before payment.");
   }
+  const finalSaleProducts = data.filter(checkoutIsFinalSale);
+  if (finalSaleProducts.length && !window.confirm("Final Sale items: " + finalSaleProducts.map(p=>p.name).join(", ") + ". These items are not eligible for voluntary returns. For damaged, defective, incorrect or misrepresented items, contact IM Collections. Continue?")) {
+    throw Error("Checkout paused. No payment was started.");
+  }
+  return finalSaleProducts.map(p=>Number(p.id));
 }
 let stripePreparedSnapshot = null;
 const payButton = document.getElementById("paymentButton");
@@ -2056,11 +2064,11 @@ payButton.addEventListener("click", async () => {
     if (shippingMethod !== "standard") throw Error("This Stripe test draft only supports standard shipping until server pricing is verified.");
     if (appliedPromoCode || useReferralRewards) throw Error("Stripe discount and referral settlement has not been verified. Clear rewards/promotions before this test.");
     if (!stripeAttemptId) {
-      await verifyCheckoutInventory();
+      const finalSaleAcknowledgedIds=await verifyCheckoutInventory();
       checkoutNotice("Calculating destination-based sales tax with Stripe Tax (sandbox)…");
       const {data:{session}}=await supabaseClient.auth.getSession();
       const attemptId=crypto.randomUUID();
-      const body={attemptId,...delivery,userAccessToken:session?.access_token||null,
+      const body={attemptId,...delivery,userAccessToken:session?.access_token||null,finalSaleAcknowledgedIds,
         items:checkoutCart.map(i=>({id:i.id,quantity:i.quantity,size:i.size,color:i.color})),
         shippingMethod,promoCode:appliedPromoCode,useReferralRewards,savedPaymentMethodId:selectedSavedCardId};
       // Quote must use the same cart, address, shipping and member context as the intent.
@@ -2403,6 +2411,7 @@ function checkoutItemDetails(item) {
   const cached = checkoutPhotoCache.get(item.id);
   return {
     description: cached?.description || item.description || "",
+    finalSale: cached?.finalSale ?? checkoutIsFinalSale(item),
     size: item.size || cached?.size || "",
     shipping_weight_oz: cached?.shipping_weight_oz,
     package_length_in: cached?.package_length_in,
@@ -2416,6 +2425,9 @@ function appendCheckoutItemDetails(container, item) {
   const data = checkoutItemDetails(item);
   const block = document.createElement("div");
   block.className = "order-product-details";
+  if (data.finalSale) {
+    const p = document.createElement("p"); p.textContent = "Final Sale — No voluntary returns"; p.style.fontWeight = "bold"; block.appendChild(p);
+  }
   const description = typeof data.description === "string" ? data.description.trim() : "";
   if (description) {
     const paragraph = document.createElement("p");
@@ -2443,13 +2455,14 @@ async function loadCheckoutItemDetails() {
     const id = checkoutCatalogId(item);
     if (!Number.isSafeInteger(id) || id <= 0) return;
     const {data, error} = await supabaseClient.from("products")
-      .select("image_urls,quantity,description,size,old_price,shipping_weight_oz,package_length_in,package_width_in,package_height_in").eq("id", id).maybeSingle();
+      .select("image_urls,quantity,description,size,old_price,shipping_weight_oz,package_length_in,package_width_in,package_height_in,condition,badge,item_type,classifications").eq("id", id).maybeSingle();
     if (error || !data) return;
     checkoutOriginalPrices.set(item.id, data.old_price);
     checkoutPhotoCache.set(item.id, {
       images: [item.image, ...(Array.isArray(data.image_urls) ? data.image_urls : [])],
       stock: Math.max(0, Number(data.quantity ?? 1)),
       description: data.description || item.description || "",
+      finalSale: checkoutIsFinalSale(data),
       size: item.size || data.size || "",
       shipping_weight_oz:data.shipping_weight_oz,
       package_length_in:data.package_length_in,

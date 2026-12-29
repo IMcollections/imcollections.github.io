@@ -895,7 +895,8 @@
         let available = 0;
         items.forEach((item, index) => {
           const remaining = remainingQuantity(order, index);
-          const eligible = eligibleStatus && remaining > 0;
+          const finalSale = item.final_sale === true;
+          const eligible = eligibleStatus && remaining > 0 && !finalSale;
           if (eligible) available++;
           const row = node("div", undefined, "return-choice");
           const check = node("input");
@@ -924,7 +925,7 @@
           if (item.color) label.append(node("p", "Color: " + item.color));
           label.append(node("p", "Purchased quantity: " + item.quantity));
           label.append(node("p", eligible ? "Available to return: " + remaining :
-            (!eligibleStatus ? "Return selection is unavailable for this order status." : "Already included in a return request.")));
+            (finalSale ? "Final Sale — Not eligible for voluntary returns. If damaged, defective, incorrect or not as described, contact IM Collections before mailing anything." : !eligibleStatus ? "Return selection is unavailable for this order status." : "Already included in a return request.")));
           const qty = node("input");
           qty.type = "number";
           qty.min = "1";
@@ -965,7 +966,7 @@
           ? "Choose the items and quantities, select a return reason for each, then tap Confirm Return Request. Customers pay return postage for voluntary returns."
           : (order.status === "cancelled" ? "Cancelled orders cannot be returned." :
              !eligibleStatus ? "Your purchased items are shown above. Returns are available after an order has shipped. No return request has been submitted." :
-             "All items already have a return request. You can cancel an unshipped request in Return History, or contact us to change a shipped request.");
+             items.some(item => item.final_sale === true) ? "No items are available for a voluntary return. Review the restrictions above or contact IM Collections for an issue with a Final Sale item." : "All items already have a return request. You can cancel an unshipped request in Return History, or contact us to change a shipped request.");
         byId("returnItems").scrollIntoView({behavior: "smooth", block: "start"});
         return available > 0;
       }

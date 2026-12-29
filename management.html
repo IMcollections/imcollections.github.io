@@ -434,7 +434,7 @@ async function renderSection(name){
       cachedReturns=cachedReturns.map(r=>r.id===x.id?{...r,...data}:r);
       msg.className='status success';msg.textContent=data?.return_notification_queued===true?'Return declined (TEST). No refund, stock or reward adjustment. Test decline email queued.':'Return status updated. No refund, stock adjustment, reward adjustment, or email was triggered.';
     }catch(error){if(msg.isConnected){msg.className='status error';msg.textContent=error.message||'Unable to update return.'}}
-    finally{busy=false;if(currentSection==='returns'&&msg.isConnected){$('returnRefresh').disabled=false;drawReturns()}}
+    finally{busy=false;if(currentSection==='returns'&&msg.isConnected){$('returnRefresh').disabled=false;if(msg.className==='status error'){$('returnTable').querySelectorAll('button[data-return-action]').forEach(b=>b.disabled=false);msg.scrollIntoView({block:'center',behavior:'smooth'});}else drawReturns()}}
   };
   drawReturns();
   if(modeLookupFailed){$('returnMessage').className='status error';$('returnMessage').textContent='Some payment environments could not be verified. Unverified returns cannot be processed here.'}

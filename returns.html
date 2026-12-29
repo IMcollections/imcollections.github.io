@@ -310,7 +310,13 @@
 
       .return-choice label {
         margin: 0;
+        color: #171717;
       }
+      .return-choice label strong { color: #8a651f; }
+      .return-choice label p { color: #171717; }
+      .return-choice label .return-eligible { color: #216437; font-weight: 600; }
+      .return-choice label .return-ineligible { color: #8c2727; font-weight: 600; }
+      .return-reason select, .return-reason textarea { color: #171717; }
       .return-choice input[type="number"] {
         width: 85px;
       }
@@ -925,7 +931,9 @@
           if (item.color) label.append(node("p", "Color: " + item.color));
           label.append(node("p", "Purchased quantity: " + item.quantity));
           label.append(node("p", eligible ? "Available to return: " + remaining :
-            (finalSale ? "Final Sale — Not eligible for voluntary returns. If damaged, defective, incorrect or not as described, contact IM Collections before mailing anything." : !eligibleStatus ? "Return selection is unavailable for this order status." : "Already included in a return request.")));
+            (finalSale ? "Final Sale — Not eligible for voluntary returns." : !eligibleStatus ? "Return selection is unavailable for this order status." : "Already included in a return request."),
+            eligible ? "return-eligible" : "return-ineligible"));
+          if (finalSale) label.append(node("p", "If damaged, defective, incorrect or not as described, contact IM Collections before mailing anything."));
           const qty = node("input");
           qty.type = "number";
           qty.min = "1";

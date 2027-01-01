@@ -761,6 +761,20 @@
           : "—";
       }
 
+      // Keep the newest transaction first, regardless of API response order.
+      function newestFirst(rows, transactionDate) {
+        const timestamp = (row) => {
+          const value = transactionDate(row);
+          const time = value ? Date.parse(value) : NaN;
+          return Number.isFinite(time) ? time : -Infinity;
+        };
+        return [...rows].sort((a, b) => {
+          const first = timestamp(a), second = timestamp(b);
+          if (first !== second) return first > second ? -1 : 1;
+          return String(b.order_number || b.id || "").localeCompare(String(a.order_number || a.id || ""));
+        });
+      }
+
       function money(value, currency) {
         return new Intl.NumberFormat(undefined, {
           style: "currency",
@@ -1564,6 +1578,7 @@
           card.append(
             node("h3", "Order Number: " + (order?.order_number || "Unavailable")),
             node("p", "Status: " + returnWorkflowLabel(request, order)),
+            node("p", "Request Date: " + date(request.created_at)),
             node("p", "Returned Date: " + (request.received_at ? date(request.received_at) : "Not received")),
           );
           if (order) {
@@ -1607,7 +1622,8 @@
         }
         for (const request of matches) {
           const card = node("article", undefined, "card");
-          card.append(node("h3", "Order Number: " + number));
+          card.append(node("h3", "Order Number: " + number),
+            node("p", "Request Date: " + date(request.created_at)));
           const state = node("input");
           state.type = "text";
           state.readOnly = true;
@@ -1764,7 +1780,9 @@
                 // Select the columns this deployment actually has. Optional
                 // workflow columns vary between earlier return migrations.
                 .select("*")
-                .eq("user_id", user.id),
+                .eq("user_id", user.id)
+                .order("created_at", { ascending: false, nullsFirst: false })
+                .order("id", { ascending: false }),
 
               client
                 .from("profiles")
@@ -1796,11 +1814,11 @@
             );
           }
 
-          orders = orderResult.data || [];
+          orders = newestFirst(orderResult.data || [], (order) => order.paid_at || order.created_at);
           if (validOrder && !byId("returnOrderNumber").value)
             byId("returnOrderNumber").value = validOrder;
           returnQueryFailed = Boolean(returnResult.error);
-          returns = returnResult.data || [];
+          returns = newestFirst(returnResult.data || [], (request) => request.created_at);
           cancellations = cancellationResult.data || [];
           cancellationReady = !cancellationResult.error;
 
